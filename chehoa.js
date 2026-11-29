@@ -1,10 +1,11 @@
 /**
- * MODULE 5: CHẾ HÓA ĐA TẦNG (BASIC — ĐÃ HIỆU ĐÍNH THEO VÍ DỤ CHUẨN 7 DỮ KIỆN)
+ * MODULE 5: CHẾ HÓA ĐA TẦNG (BASIC + MA TRẬN 28 DỮ KIỆN TIỂU SỰ)
  * Quy tắc cốt lõi:
  * - Chủ Thể (Thể) luôn giữ nguyên làm gốc (Thượng quái). Khách Thể (Dụng) là đối tượng biến đổi (Hạ quái).
- * - Dữ kiện 1, 3, 4, 5, 6: Tính & chế hóa thuần theo NGŨ HÀNH (Khách sinh Chủ = Tướng, Đồng hành = Vượng -> Giữ nguyên; Khách khắc Chủ / Chủ sinh Khách -> Biến Khách thành hành sinh cho Chủ).
- * - Dữ kiện 2 (Sinh Cung): Tính & chế hóa theo LỮ TÀI (Biến Khách thành quẻ phối Chủ ra Cát tinh Lữ Tài, ưu tiên thêm ngũ hành sinh Chủ).
- * - Dữ kiện 7 (Cung Phi): Tính & chế hóa theo BÁT SAN (Biến Khách thành quẻ phối Chủ ra Cát tinh Bát San, ưu tiên thêm ngũ hành sinh Chủ).
+ * - Dữ kiện 1, 3, 4, 5, 6: Tính & chế hóa thuần theo NGŨ HÀNH.
+ * - Dữ kiện 2 (Sinh Cung): Tính & chế hóa theo LỮ TÀI.
+ * - Dữ kiện 7 (Cung Phi): Tính & chế hóa theo BÁT SAN (ưu tiên quẻ vừa đạt cung Cát chế hóa vừa sinh cho Chủ Thể).
+ * - Tích hợp Ma trận 28 Dữ Kiện: Lấy 1 trụ Bản Mệnh gốc (mặc định Trụ Năm) soi qua 4 trụ Thời Gian (Năm - Tháng - Ngày - Giờ).
  */
 (function () {
   const CAN_LIST = ["Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nhâm", "Quý"];
@@ -73,24 +74,15 @@
     { ten: "Đại Hải Thủy",    hanh: "Thủy" }, { ten: "Đại Hải Thủy",    hanh: "Thủy" }
   ];
 
-  // Quẻ đơn Nền tảng Tiên Thiên ứng với Thiên Can (Khớp ví dụ sách: Giáp -> Chấn, Quý -> Khảm)
   const CAN_TIEN_THIEN_QUAI = [3, 4, 9, 9, 8, 2, 6, 7, 1, 1];
-
   const HANH_SINH = { "Mộc": "Hỏa", "Hỏa": "Thổ", "Thổ": "Kim", "Kim": "Thủy", "Thủy": "Mộc" };
   const HANH_DUOC_SINH = { "Hỏa": "Mộc", "Thổ": "Hỏa", "Kim": "Thổ", "Thủy": "Kim", "Mộc": "Thủy" };
   const HANH_KHAC = { "Mộc": "Thổ", "Thổ": "Thủy", "Thủy": "Hỏa", "Hỏa": "Kim", "Kim": "Mộc" };
-
-  // Quy đổi Ngũ hành -> Quẻ đơn (Theo đúng ví dụ trong sách: Hỏa->Ly, Mộc->Tốn/Chấn, Kim->Đoài để tránh Càn quá cương, Thổ->Cấn/Khôn, Thủy->Khảm)
-  const HANH_TO_QUAI_BO = {
-    "Kim":  7, // Đoài (Theo ví dụ Dữ kiện 3 trong sách: biến Khôn thành Đoài để sinh Khảm, kiêng Càn năng lượng quá mạnh)
-    "Thủy": 1, // Khảm
-    "Mộc":  4, // Tốn (hoặc 3 Chấn)
-    "Hỏa":  9, // Ly
-    "Thổ":  8  // Cấn (hoặc 2 Khôn)
-  };
+  const HANH_TO_QUAI_BO = { "Kim": 7, "Thủy": 1, "Mộc": 4, "Hỏa": 9, "Thổ": 8 };
 
   let isExpanded = true;
   let selectedLayerIdx = 0;
+  let selected28Cell = { truKey: "day", layerIdx: 6 }; // Ô đang chọn trong bảng 28 dữ kiện
 
   function mod(n, m) {
     return ((n % m) + m) % m;
@@ -127,9 +119,6 @@
     };
   }
 
-  /**
-   * ĐỐI CHIẾU BÁT SAN & LỮ TÀI (Dựa theo bảng biến hào 1=Thượng, 2=Trung, 3=Sơ)
-   */
   function phoiBatSanVaLuTai(q1So, q2So) {
     const h1 = QUAI_DATA[q1So].hao;
     const h2 = QUAI_DATA[q2So].hao;
@@ -151,13 +140,6 @@
     return TABLE[key];
   }
 
-  /**
-   * LOGIC CHẾ HÓA ĐÃ HIỆU ĐÍNH THEO VÍ DỤ CHUẨN TRONG SÁCH:
-   * - Chủ Thể (qChuSo) LUÔN GIỮ NGUYÊN làm Thượng Quái.
-   * - Khách Thể (qKhachSo) là Hạ Quái:
-   *   + Nếu đã Tốt (Cát): KHÔNG CẦN CHẾ -> Giữ nguyên cặp Chủ Thể (Thượng) / Khách Thể (Hạ).
-   *   + Nếu Xấu (Bất lợi): BIẾN KHÁCH THỂ thành quẻ đơn phù trợ Chủ Thể -> Xuất cặp Chủ Thể (Thượng) / Quẻ Khách Đã Biến (Hạ).
-   */
   function giaiCheHoaChuan(qChuSo, qKhachSo, heThong, isKhachNu) {
     const qChu = QUAI_DATA[qChuSo];
     const qKhach = QUAI_DATA[qKhachSo];
@@ -165,14 +147,13 @@
     const hKhach = qKhach.hanh;
     const phoi = phoiBatSanVaLuTai(qChuSo, qKhachSo);
 
-    // A. HỆ NGŨ HÀNH (Dữ kiện 1 Mạng, 3 Hóa Khí, 4 Vận Khí, 5 Họa Phúc, 6 Thiên Can)
     if (heThong === "nguhanh") {
-      // 1. Khách sinh Chủ -> TƯỚNG (Tốt, không cần chế)
       if (HANH_SINH[hKhach] === hChu) {
         const hex = formatHexagram(qChuSo, qKhachSo);
         return {
           isCat: true,
           needChe: false,
+          shortStatus: "Tướng (Sinh Thể)",
           tinhTrang: `Tướng (${hKhach} sinh ${hChu})`,
           chiTietNguHanh: `Khách (${qKhach.ten} - ${hKhach}) sinh trợ cho Chủ Thể (${qChu.ten} - ${hChu}). Khí thuận, ổn thỏa, không cần chế hóa.`,
           quaiGocHex: hex,
@@ -180,12 +161,12 @@
           quaiKhachMoi: qKhach
         };
       }
-      // 2. Đồng hành -> VƯỢNG (Tốt, không cần chế)
       if (hChu === hKhach) {
         const hex = formatHexagram(qChuSo, qKhachSo);
         return {
           isCat: true,
           needChe: false,
+          shortStatus: "Vượng (Đồng hành)",
           tinhTrang: `Vượng (${hChu} – ${hKhach})`,
           chiTietNguHanh: `Chủ Thể (${qChu.ten}) và Khách Thể (${qKhach.ten}) đồng hành ${hChu}, tạo thế vượng khí tương trợ, không cần chế hóa.`,
           quaiGocHex: hex,
@@ -194,19 +175,21 @@
         };
       }
 
-      // 3. Các trường hợp bất lợi cho Chủ Thể:
-      // - Khách khắc Chủ (Khắc - Tuyệt)
-      // - Chủ sinh Khách (Hao tiết)
-      // - Chủ khắc Khách (Khắc xuất lao lực)
       let tinhTrangXau = "";
-      if (HANH_KHAC[hKhach] === hChu) tinhTrangXau = `Khắc - Tuyệt (${hKhach} khắc ${hChu})`;
-      else if (HANH_SINH[hChu] === hKhach) tinhTrangXau = `Tiết Khí (${hChu} sinh ${hKhach})`;
-      else tinhTrangXau = `Khắc Xuất (${hChu} khắc ${hKhach})`;
+      let shortBad = "";
+      if (HANH_KHAC[hKhach] === hChu) {
+        tinhTrangXau = `Khắc - Tuyệt (${hKhach} khắc ${hChu})`;
+        shortBad = `Khắc (${hKhach}→${hChu})`;
+      } else if (HANH_SINH[hChu] === hKhach) {
+        tinhTrangXau = `Tiết Khí (${hChu} sinh ${hKhach})`;
+        shortBad = `Sinh xuất (${hChu}→${hKhach})`;
+      } else {
+        tinhTrangXau = `Khắc Xuất (${hChu} khắc ${hKhach})`;
+        shortBad = `Khắc xuất (${hChu}→${hKhach})`;
+      }
 
-      // Bổ cho Chủ Thể: Biến Khách Thể thành hành sinh cho Chủ Thể
       const hSinhChu = HANH_DUOC_SINH[hChu];
       let qMoiSo = HANH_TO_QUAI_BO[hSinhChu];
-      // Nếu cần Thổ: ưu tiên Khôn (2) nếu Khách là Nữ, hoặc Cấn (8)
       if (hSinhChu === "Thổ") qMoiSo = isKhachNu ? 2 : 8;
       if (hSinhChu === "Mộc") qMoiSo = isKhachNu ? 4 : 3;
 
@@ -217,6 +200,7 @@
       return {
         isCat: false,
         needChe: true,
+        shortStatus: shortBad,
         tinhTrang: tinhTrangXau,
         chiTietNguHanh: `Bất lợi cho Chủ Thể (${qChu.ten} - ${hChu}). Giữ nguyên Chủ Thể (${qChu.ten}), biến Khách Thể (${qKhach.ten} - ${hKhach}) thành ${qMoi.ten} (${qMoi.hanh}) để sinh trợ Bổ Thể cho ${qChu.ten}.`,
         quaiGocHex: hexGoc,
@@ -225,7 +209,6 @@
       };
     }
 
-    // B. HỆ LỮ TÀI (Dữ kiện 2: Sinh Cung) & HỆ BÁT SAN (Dữ kiện 7: Cung Phi)
     const isLuTai = (heThong === "lutai");
     const stateName = isLuTai ? phoi.luTai : phoi.batSan;
     const catList = ["Sinh Khí", "Phúc Đức", "Thiên Y", "Phục Vị"];
@@ -236,6 +219,7 @@
       return {
         isCat: true,
         needChe: false,
+        shortStatus: stateName,
         tinhTrang: `${stateName}`,
         chiTietNguHanh: `Phối theo ${isLuTai ? 'Lữ Tài' : 'Bát San'} đạt cung Cát (${stateName} · ${phoi.bienHao}), không cần chế hóa.`,
         quaiGocHex: hex,
@@ -244,18 +228,11 @@
       };
     }
 
-    // Gặp Hung tinh (Ngũ Quỷ, Lục Sát, Họa Hại, Tuyệt Mệnh/Phá Quân):
-    // Xác định cung chế hóa ưu tiên theo quy tắc sách:
-    // - Ngũ Quỷ -> Sinh Khí chế
-    // - Lục Sát -> Phúc Đức (Diên Niên) hoặc Sinh Khí chế
-    // - Tuyệt Mệnh / Phá Quân -> Thiên Y chế
-    // - Họa Hại -> Sinh Khí / Thiên Y / Phúc Đức chế
     let targetPriority = ["Sinh Khí", "Thiên Y", "Phúc Đức"];
     if (stateName.includes("Ngũ Quỷ")) targetPriority = ["Sinh Khí", "Thiên Y", "Phúc Đức"];
     else if (stateName.includes("Lục Sát")) targetPriority = ["Phúc Đức", "Sinh Khí", "Thiên Y"];
     else if (stateName.includes("Tuyệt Mệnh") || stateName.includes("Phá Quân")) targetPriority = ["Thiên Y", "Sinh Khí", "Phúc Đức"];
 
-    // Tìm tất cả các quẻ đơn biến đổi Khách Thể cho ra cung Cát
     const allQuai = [1, 2, 3, 4, 6, 7, 8, 9];
     const candidates = [];
     for (const candSo of allQuai) {
@@ -263,12 +240,11 @@
       const stTest = isLuTai ? pTest.luTai : pTest.batSan;
       if (["Sinh Khí", "Thiên Y", "Phúc Đức"].some(c => stTest.includes(c))) {
         const qCand = QUAI_DATA[candSo];
-        const isSinhChu = (HANH_SINH[qCand.hanh] === hChu); // Điểm cộng vàng: Vừa được cung Cát vừa sinh cho Chủ Thể!
+        const isSinhChu = (HANH_SINH[qCand.hanh] === hChu);
         const isDongHanh = (qCand.hanh === hChu);
         const prioIdx = targetPriority.findIndex(t => stTest.includes(t));
-        // Chấm điểm ưu tiên: ưu tiên Sinh cho Chủ Thể (+100), sau đó đến đúng cung chế hóa (+30..10), tránh Càn nếu khách là nữ
         let score = (isSinhChu ? 100 : (isDongHanh ? 40 : 0)) + (prioIdx >= 0 ? (3 - prioIdx) * 15 : 5);
-        if (isKhachNu && candSo === 6) score -= 20; // Kiêng dùng Càn quá cương cho nữ
+        if (isKhachNu && candSo === 6) score -= 20;
         candidates.push({ candSo, qCand, stTest, isSinhChu, score });
       }
     }
@@ -281,6 +257,7 @@
     return {
       isCat: false,
       needChe: true,
+      shortStatus: stateName,
       tinhTrang: `${stateName}`,
       chiTietNguHanh: `Gặp hung tinh ${stateName} (${phoi.bienHao}). Giữ nguyên Chủ Thể (${qChu.ten}), biến Khách Thể (${qKhach.ten}) thành ${best.qCand.ten} (${best.qCand.hanh}) để phối ra ${best.stTest}${best.isSinhChu ? ` (đồng thời ${best.qCand.hanh} sinh ${hChu} bổ thêm cho Chủ Thể)` : ''}.`,
       quaiGocHex: hexGoc,
@@ -290,54 +267,30 @@
     };
   }
 
-  /**
-   * TÍNH ĐẦY ĐỦ 7 DỮ KIỆN CỦA 1 TRỤ
-   */
   function buildPillar7Layers(canIdx, chiIdx, rawPhiCungSo, options) {
     const sexIdx = getSexagenaryIndex(canIdx, chiIdx);
     const napAm = NAP_AM_60[sexIdx];
-
-    // 1. Mạng (Nạp âm) -> Quy đổi ra quẻ đơn đại diện của ngũ hành nạp âm
     const NAP_AM_QUAI = { "Hỏa": 9, "Mộc": 4, "Thủy": 1, "Thổ": 8, "Kim": 7 };
     const menhQuaiSo = NAP_AM_QUAI[napAm.hanh];
 
-    // 2. Sinh Cung (gọi từ cungsinh.js)
-    const cs = typeof window.tinhCungSinh === "function"
-      ? window.tinhCungSinh(canIdx, chiIdx)
-      : { so: 1 };
-
-    // 3. Khí / Lục Khí (gọi từ luckhi.js)
-    const lk = typeof window.tinhLucKhi === "function"
-      ? window.tinhLucKhi(chiIdx, canIdx)
-      : { so: 1, khi: "Thủy" };
-
-    // 4. Vận Khí (gọi từ vankhi.js)
-    const vk = typeof window.tinhVanKhi === "function"
-      ? window.tinhVanKhi(canIdx, chiIdx)
-      : { so: 1 };
-
-    // 5. Chi / Họa Phúc (gọi từ hoaphuc.js)
-    const hp = typeof window.tinhHoaPhuc === "function"
-      ? window.tinhHoaPhuc(chiIdx, canIdx)
-      : { so: 1 };
-
-    // 6. Can / Nền tảng Tiên Thiên
+    const cs = typeof window.tinhCungSinh === "function" ? window.tinhCungSinh(canIdx, chiIdx) : { so: 1 };
+    const lk = typeof window.tinhLucKhi === "function" ? window.tinhLucKhi(chiIdx, canIdx) : { so: 1, khi: "Thủy" };
+    const vk = typeof window.tinhVanKhi === "function" ? window.tinhVanKhi(canIdx, chiIdx) : { so: 1 };
+    const hp = typeof window.tinhHoaPhuc === "function" ? window.tinhHoaPhuc(chiIdx, canIdx) : { so: 1 };
     const tienThienSo = CAN_TIEN_THIEN_QUAI[canIdx];
-
-    // 7. Phi Cung - Môi trường
     const phiCungSo = normalizeCungPhiSo(rawPhiCungSo, { ...options, chiIdx });
 
     return {
       canChi: `${CAN_LIST[canIdx]} ${CHI_LIST[chiIdx]}`,
       napAm,
       layers: [
-        { id: "menh",      ten: "1. Mạng: Mệnh, Huynh",       he: "nguhanh", quaiSo: menhQuaiSo,  ghiChu: napAm.ten },
-        { id: "sinh",      ten: "2. Sinh cung: Thê, Tử, Bạn", he: "lutai",   quaiSo: cs.so,       ghiChu: `Tuần ${cs.tuanGiap || ''}` },
-        { id: "hoakhi",    ten: "3. Khí: Tài, Điền",          he: "nguhanh", quaiSo: lk.so,       ghiChu: `Khí ${lk.khi}` },
-        { id: "vankhi",    ten: "4. Vận: Quan, Nô",           he: "nguhanh", quaiSo: vk.so,       ghiChu: `Can ${CAN_LIST[canIdx]}` },
-        { id: "hoaphuc",   ten: "5. Chi: Phúc, Họa",          he: "nguhanh", quaiSo: hp.so,       ghiChu: `Chi ${CHI_LIST[chiIdx]}` },
-        { id: "tienthien", ten: "6. Can: Phụ mẫu, Di",        he: "nguhanh", quaiSo: tienThienSo, ghiChu: `Can ${CAN_LIST[canIdx]}` },
-        { id: "cungphi",   ten: "7. Phi cung: Môi trường",    he: "batsan",  quaiSo: phiCungSo,   ghiChu: `Cung ${phiCungSo}` }
+        { id: "menh",      ten: "1. Mạng: Mệnh, Huynh",       shortTen: "1. Mạng (Nạp Âm)",     he: "nguhanh", quaiSo: menhQuaiSo },
+        { id: "sinh",      ten: "2. Sinh cung: Thê, Tử, Bạn", shortTen: "2. Sinh Cung (Lữ Tài)",he: "lutai",   quaiSo: cs.so },
+        { id: "hoakhi",    ten: "3. Khí: Tài, Điền",          shortTen: "3. Khí (Tài, Điền)",   he: "nguhanh", quaiSo: lk.so },
+        { id: "vankhi",    ten: "4. Vận: Quan, Nô",           shortTen: "4. Vận (Quan, Nô)",    he: "nguhanh", quaiSo: vk.so },
+        { id: "hoaphuc",   ten: "5. Chi: Phúc, Họa",          shortTen: "5. Chi (Phúc, Tật)",   he: "nguhanh", quaiSo: hp.so },
+        { id: "tienthien", ten: "6. Can: Phụ mẫu, Di",        shortTen: "6. Can (Phụ, Di)",     he: "nguhanh", quaiSo: tienThienSo },
+        { id: "cungphi",   ten: "7. Phi cung: Môi trường",    shortTen: "7. Phi Cung (Bát San)",he: "batsan",  quaiSo: phiCungSo }
       ]
     };
   }
@@ -432,19 +385,19 @@
   function renderUI(context) {
     const slot = ensureContainer();
 
-    const prevMode = document.getElementById("ch_target_mode")?.value || "lich";
+    const prevMode = document.getElementById("ch_target_mode")?.value || "tieusu28";
     const prevRole = document.getElementById("ch_role_swap")?.value || "menh_la_chu";
-    const prevChuTru = document.getElementById("ch_chu_tru")?.value || "day";
+    const prevChuTru = document.getElementById("ch_chu_tru")?.value || "year";
     const prevKhachTru = document.getElementById("ch_khach_tru")?.value || "day";
-    const prevDate = document.getElementById("ch_khach_date")?.value || "29.11.2026";
+    const prevDate = document.getElementById("ch_khach_date")?.value || "30.11.2026";
     const prevChi = document.getElementById("ch_khach_chi")?.value || "3";
     const prevKhachGender = document.getElementById("ch_khach_gender")?.value || "none";
 
     slot.innerHTML = `
       <div class="result-head" style="align-items:center; margin-bottom:0;">
         <div>
-          <h2 style="display:inline-block; margin-right:8px;">Module 5 · Chế Hóa Đa Tầng (Hiệu Đính Chuẩn)</h2>
-          <span style="font-size:12px; color:#9b95a3;">Bổ Chủ Thể · 7 Dữ Kiện · Quẻ Hóa Giải 64 Quẻ</span>
+          <h2 style="display:inline-block; margin-right:8px;">Module 5 · Chế Hóa Đa Tầng &amp; Bản Đồ 28 Dữ Kiện</h2>
+          <span style="font-size:12px; color:#9b95a3;">Tiểu Sự Kê Giường · Động Sự · Hòa Hợp · 64 Quẻ Kép</span>
         </div>
         <button type="button" id="ch_toggle_btn" style="
           background: ${isExpanded ? 'rgba(217, 173, 85, 0.16)' : '#11141c'};
@@ -462,16 +415,17 @@
         
         <div style="background:rgba(17,20,28,0.65); border:1px solid rgba(238,231,216,0.12); border-radius:4px; padding:12px; margin-bottom:14px;">
           <div class="row" style="margin-bottom:10px;">
-            <div class="field" style="flex:1 1 210px;">
-              <label for="ch_target_mode">Chế độ đối chiếu tương tác</label>
+            <div class="field" style="flex:1 1 240px;">
+              <label for="ch_target_mode">Chế độ khảo sát năng lượng</label>
               <select id="ch_target_mode">
-                <option value="lich">1. Mệnh Chủ ↔ Thời gian Lịch Biểu (Động thổ / Chọn ngày giờ)</option>
-                <option value="nguoiB">2. Mệnh Chủ A ↔ Người B (Hòa hợp vợ chồng / Hợp tác làm ăn)</option>
-                <option value="noitai">3. Nội tại Bát Tự Mệnh Chủ (So sánh giữa các trụ)</option>
+                <option value="tieusu28">1. Bản Đồ 28 Dữ Kiện (1 Trụ Gốc Mệnh Chủ ↔ Năm · Tháng · Ngày · Giờ thực hiện)</option>
+                <option value="lich">2. Đối chiếu 1-1: Trụ Mệnh Chủ ↔ 1 Trụ Thời Gian cụ thể</option>
+                <option value="nguoiB">3. Đối chiếu Người ↔ Người (Hòa hợp vợ chồng / Hợp tác làm ăn)</option>
+                <option value="noitai">4. Nội tại Bát Tự Mệnh Chủ (So sánh giữa các trụ)</option>
               </select>
             </div>
 
-            <div class="field" style="flex:1 1 190px;">
+            <div class="field" id="ch_role_wrap" style="flex:1 1 190px;">
               <label for="ch_role_swap">Định vị Chủ Thể (Thể được Bổ)</label>
               <select id="ch_role_swap">
                 <option value="menh_la_chu">Mệnh Chủ là Chủ Thể (Khách bổ trợ Chủ)</option>
@@ -481,23 +435,23 @@
           </div>
 
           <div class="row" style="margin-bottom:8px;">
-            <div class="field" style="flex:1 1 160px;">
-              <label for="ch_chu_tru">Trụ của Mệnh Chủ</label>
+            <div class="field" style="flex:1 1 170px;">
+              <label for="ch_chu_tru" id="ch_chu_tru_label">Trụ Bản Mệnh Gốc (Mệnh Chủ)</label>
               <select id="ch_chu_tru">
-                <option value="year">Trụ Năm (Niên)</option>
-                <option value="month">Trụ Tháng (Nguyệt)</option>
-                <option value="day" selected>Trụ Ngày (Nhật — Chuẩn xem Hôn nhân)</option>
-                <option value="hour">Trụ Giờ (Thời)</option>
+                <option value="year" selected>Trụ Năm Sinh (Bản Mệnh Gốc — Chuẩn Tiểu Sự)</option>
+                <option value="month">Trụ Tháng Sinh (Nguyệt Lệnh)</option>
+                <option value="day">Trụ Ngày Sinh (Nhật Chủ — Chuẩn Hôn Nhân)</option>
+                <option value="hour">Trụ Giờ Sinh (Thời Trụ)</option>
               </select>
             </div>
 
-            <div class="field" style="flex:1 1 160px;">
-              <label for="ch_khach_tru">Trụ của Lịch Biểu / Người B</label>
+            <div class="field" id="ch_khach_tru_wrap" style="flex:1 1 170px;">
+              <label for="ch_khach_tru">Trụ của Thời Gian / Người B</label>
               <select id="ch_khach_tru">
                 <option value="year">Trụ Năm</option>
-                <option value="month">Trụ Tháng (Nguyệt — Chuẩn xem Vợ)</option>
-                <option value="day" selected>Trụ Ngày</option>
-                <option value="hour">Trụ Giờ</option>
+                <option value="month">Trụ Tháng (Nguyệt)</option>
+                <option value="day" selected>Trụ Ngày (Nhật)</option>
+                <option value="hour">Trụ Giờ (Thời)</option>
               </select>
             </div>
           </div>
@@ -508,7 +462,7 @@
               <input type="text" id="ch_khach_date" value="${prevDate}" placeholder="dd.mm.yyyy" maxlength="10">
             </div>
             <div class="field" style="flex:1 1 140px;">
-              <label for="ch_khach_chi">Giờ Địa Chi</label>
+              <label for="ch_khach_chi">Giờ Địa Chi thực hiện</label>
               <select id="ch_khach_chi">
                 ${CHI_LIST.map((c, idx) => `<option value="${idx}" ${String(idx) === prevChi ? 'selected' : ''}>Giờ ${c}</option>`).join("")}
               </select>
@@ -524,13 +478,8 @@
           </div>
         </div>
 
-        <!-- THANH ĐÁNH GIÁ TỶ LỆ CÁT / HUNG TOÀN CẢNH (4 TRỤ & 7 DỮ KIỆN) -->
         <div id="ch_summary_bar" style="margin-bottom:12px;"></div>
-
-        <!-- BẢNG 7 DỮ KIỆN -->
         <div id="ch_matrix_container"></div>
-
-        <!-- CHI TIẾT QUẺ HÓA GIẢI TẦNG ĐANG CHỌN -->
         <div id="ch_detail_container" style="margin-top:14px;"></div>
 
       </div>
@@ -564,11 +513,17 @@
       const roleSwap = document.getElementById("ch_role_swap").value;
       const chuTru = document.getElementById("ch_chu_tru").value;
       const khachTru = document.getElementById("ch_khach_tru").value;
+
       const extBox = document.getElementById("ch_external_box");
       const genderWrap = document.getElementById("ch_khach_gender_wrap");
+      const roleWrap = document.getElementById("ch_role_wrap");
+      const khachTruWrap = document.getElementById("ch_khach_tru_wrap");
 
       extBox.style.display = (mode === "noitai") ? "none" : "flex";
-      if (mode === "lich") {
+      khachTruWrap.style.display = (mode === "tieusu28") ? "none" : "flex";
+      roleWrap.style.display = (mode === "nguoiB") ? "flex" : "none";
+
+      if (mode === "lich" || mode === "tieusu28") {
         document.getElementById("ch_khach_gender").value = "none";
         genderWrap.style.display = "none";
         document.getElementById("ch_role_swap").value = "menh_la_chu";
@@ -585,7 +540,7 @@
 
       if (!context || !context.tuTru) {
         summaryEl.innerHTML = "";
-        matrixEl.innerHTML = `<div class="note-box">Vui lòng nhập thông tin <strong>Mệnh Chủ</strong> ở trên và bấm <strong>Khởi Tạo Dữ Liệu Tứ Trụ</strong> để chạy phân tích 7 dữ kiện.</div>`;
+        matrixEl.innerHTML = `<div class="note-box">Vui lòng nhập thông tin <strong>Mệnh Chủ</strong> ở trên và bấm <strong>Khởi Tạo Dữ Liệu Tứ Trụ</strong> để hiển thị bản đồ 28 dữ kiện.</div>`;
         detailEl.innerHTML = "";
         return;
       }
@@ -598,6 +553,172 @@
         gender: menhGender
       });
 
+      // =========================================================================
+      // CHẾ ĐỘ 1: BẢN ĐỒ 28 DỮ KIỆN (1 TRỤ GỐC MỆNH CHỦ <-> NĂM / THÁNG / NGÀY / GIỜ)
+      // =========================================================================
+      if (mode === "tieusu28") {
+        const kDateStr = document.getElementById("ch_khach_date").value;
+        const kChiIdx = parseInt(document.getElementById("ch_khach_chi").value, 10);
+        const quickSet = calcQuickPillarFromDate(kDateStr, kChiIdx, "none");
+
+        if (!quickSet) {
+          summaryEl.innerHTML = "";
+          matrixEl.innerHTML = `<div class="ty-warning" style="display:block;">Ngày thực hiện chưa đúng định dạng <strong>dd.mm.yyyy</strong>.</div>`;
+          detailEl.innerHTML = "";
+          return;
+        }
+
+        const cols = [
+          { key: "year",  label: "Năm Thực Hiện" },
+          { key: "month", label: "Tháng Thực Hiện" },
+          { key: "day",   label: "Ngày Thực Hiện" },
+          { key: "hour",  label: "Giờ Thực Hiện" }
+        ];
+
+        const colDatasets = {};
+        let totalCat28 = 0;
+
+        cols.forEach(col => {
+          const kp = quickSet[col.key];
+          const kD = buildPillar7Layers(kp.canIdx, kp.chiIdx, kp.phi, {
+            isMenhChuBatTu: false,
+            gender: "none"
+          });
+          const cells = menhData.layers.map((mLayer, lIdx) => {
+            const kLayer = kD.layers[lIdx];
+            const giai = giaiCheHoaChuan(mLayer.quaiSo, kLayer.quaiSo, mLayer.he, false);
+            if (giai.isCat) totalCat28++;
+            return {
+              layerIdx: lIdx,
+              mQuai: QUAI_DATA[mLayer.quaiSo],
+              kQuai: QUAI_DATA[kLayer.quaiSo],
+              giai
+            };
+          });
+          const colCat = cells.filter(c => c.giai.isCat).length;
+          colDatasets[col.key] = { ...col, kD, cells, colCat };
+        });
+
+        const totalPct28 = Math.round((totalCat28 / 28) * 100);
+        const truLabelMap = { year: "Năm Sinh", month: "Tháng Sinh", day: "Ngày Sinh", hour: "Giờ Sinh" };
+
+        summaryEl.innerHTML = `
+          <div class="note-box" style="margin-top:0; border-color:${totalPct28 >= 57 ? 'rgba(143,209,158,0.45)' : 'rgba(224,99,80,0.45)'};">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <div>
+                <strong>Bản Mệnh Gốc (${truLabelMap[chuTru]}):</strong> <span style="color:#d9ad55;">${menhData.canChi}</span>
+                &nbsp;↔&nbsp;
+                <strong>Thời Điểm Dự Kiến:</strong> <span style="color:#eee7d8;">${kDateStr} · Giờ ${CHI_LIST[kChiIdx]}</span>
+              </div>
+              <div style="font-size:13.5px;">
+                Tổng hợp 28 Dữ Kiện: <strong style="color:#8fd19e;">Thuận/Cát ${totalCat28}/28 (${totalPct28}%)</strong> ·
+                <strong style="color:#ff8f7d;">Kỵ/Khắc ${28 - totalCat28}/28 (${100 - totalPct28}%)</strong>
+              </div>
+            </div>
+            <div style="margin-top:6px; font-size:12px; color:#9b95a3;">
+              💡 Mẹo Tiểu Sự (Kê giường ngủ / Sức khỏe): Ưu tiên giờ có <strong>Tầng 5 (Chi: Phúc, Tật)</strong>, <strong>Tầng 7 (Phi Cung: Môi trường)</strong> và <strong>Tầng 1 (Mạng)</strong> đều Thuận/Cát. Bấm vào bất kỳ ô nào bên dưới để xem chi tiết &amp; quẻ hóa giải.
+            </div>
+          </div>
+        `;
+
+        matrixEl.innerHTML = `
+          <div style="overflow-x:auto;">
+            <table class="pillars" style="margin-top:4px; font-size:12.5px; min-width:680px;">
+              <thead>
+                <tr>
+                  <th style="width:18%;">7 Dữ Kiện<br><span style="font-weight:400; color:#9b95a3;">(Bản Mệnh Gốc)</span></th>
+                  ${cols.map(c => {
+                    const ds = colDatasets[c.key];
+                    const p = Math.round((ds.colCat / 7) * 100);
+                    return `
+                      <th style="width:20.5%;">
+                        ${ds.label}<br>
+                        <strong style="color:#d9ad55;">${ds.kD.canChi}</strong>
+                        <span style="font-size:11px; color:${p >= 57 ? '#8fd19e' : '#ff8f7d'};">(${ds.colCat}/7 cát)</span>
+                      </th>
+                    `;
+                  }).join("")}
+                </tr>
+              </thead>
+              <tbody>
+                ${menhData.layers.map((mLayer, lIdx) => {
+                  const mQ = QUAI_DATA[mLayer.quaiSo];
+                  const isPriorityRow = (lIdx === 0 || lIdx === 4 || lIdx === 6);
+                  return `
+                    <tr style="background:${isPriorityRow ? 'rgba(217,173,85,0.04)' : 'transparent'};">
+                      <td>
+                        <strong style="color:${isPriorityRow ? '#d9ad55' : '#eee7d8'};">${mLayer.shortTen}</strong><br>
+                        <span style="font-size:11.5px; color:#cbc4b3;">Gốc: ${mQ.kyHieu} ${mQ.ten} (${mQ.hanh})</span>
+                      </td>
+                      ${cols.map(c => {
+                        const cell = colDatasets[c.key].cells[lIdx];
+                        const isSel = (selected28Cell.truKey === c.key && selected28Cell.layerIdx === lIdx);
+                        return `
+                          <td data-28-tru="${c.key}" data-28-layer="${lIdx}" style="
+                            cursor:pointer;
+                            border: ${isSel ? '1px solid #d9ad55' : ''};
+                            background: ${isSel ? 'rgba(217,173,85,0.18)' : (cell.giai.isCat ? 'rgba(143,209,158,0.06)' : 'rgba(163,64,47,0.08)')};
+                          ">
+                            <div>${cell.kQuai.kyHieu} <strong>${cell.kQuai.ten}</strong> (${cell.kQuai.hanh})</div>
+                            <div style="color:${cell.giai.isCat ? '#8fd19e' : '#ff8f7d'}; font-weight:600; font-size:11.5px; margin-top:2px;">
+                              ${cell.giai.isCat ? '✓' : '✕'} ${cell.giai.shortStatus}
+                            </div>
+                          </td>
+                        `;
+                      }).join("")}
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+        matrixEl.querySelectorAll("td[data-28-tru]").forEach(td => {
+          td.addEventListener("click", function () {
+            selected28Cell = {
+              truKey: this.getAttribute("data-28-tru"),
+              layerIdx: parseInt(this.getAttribute("data-28-layer"), 10)
+            };
+            recomputeCheHoa();
+          });
+        });
+
+        const activeCol = colDatasets[selected28Cell.truKey] || colDatasets.day;
+        const activeCell = activeCol.cells[selected28Cell.layerIdx] || activeCol.cells[6];
+        const ag = activeCell.giai;
+        const layerTitle = menhData.layers[selected28Cell.layerIdx].ten;
+
+        detailEl.innerHTML = `
+          <div class="note-box" style="border-color:rgba(217,173,85,0.4);">
+            <div style="font-size:14px; color:#d9ad55; font-weight:700; margin-bottom:6px;">
+              Chi Tiết Ô Đang Chọn: ${activeCol.label} (${activeCol.kD.canChi}) — ${layerTitle}
+            </div>
+            <div>
+              <strong>• Quẻ Gốc (Bản Mệnh / Thời Gian):</strong>
+              ${ag.quaiGocHex.shortText} — <strong>${ag.quaiGocHex.name64}</strong> (${ag.tinhTrang})
+            </div>
+            <div style="margin-top:6px;">
+              <strong>• Luận Giải Tương Tác:</strong> ${ag.chiTietNguHanh}
+            </div>
+            <div style="margin-top:8px; padding:8px 10px; background:${ag.isCat ? 'rgba(143,209,158,0.08)' : 'rgba(217,173,85,0.1)'}; border:1px solid ${ag.isCat ? 'rgba(143,209,158,0.3)' : 'rgba(217,173,85,0.35)'}; border-radius:3px;">
+              <span style="font-size:12px; color:${ag.isCat ? '#8fd19e' : '#d9ad55'}; font-weight:700;">
+                ${ag.isCat ? '✓ KHÍ THUẬN — HỢP KHẨU VỊ TIÊN THIÊN' : '★ QUẺ HÓA GIẢI / QUẺ NGŨ LINH MỤC TIÊU (THƯỢNG / HẠ)'}
+              </span><br>
+              <span style="font-size:15px; font-weight:700; color:#eee7d8;">${ag.quaiHoaGiaiHex.shortText}</span>
+              — <strong style="color:#d9ad55;">${ag.quaiHoaGiaiHex.name64}</strong>
+            </div>
+          </div>
+        `;
+
+        window.BATTU_CONTEXT.cheHoa = { mode: "tieusu28", menhData, colDatasets, totalCat28 };
+        window.CHEHOA_ENGINE = window.BATTU_CONTEXT.cheHoa;
+        return;
+      }
+
+      // =========================================================================
+      // CÁC CHẾ ĐỘ ĐỐI CHIẾU 1-1 (LỊCH BIỂU / NGƯỜI B / NỘI TẠI BÁT TỰ)
+      // =========================================================================
       let objData = null;
       let objGender = "none";
       if (mode === "noitai") {
@@ -627,66 +748,21 @@
         });
       }
 
-      // Xác định ai là Chủ Thể (Thể) và ai là Khách Thể (Dụng)
-      const isMenhChu = (mode === "lich" || roleSwap === "menh_la_chu");
+      const isMenhChu = (mode === "lich" || mode === "noitai" || roleSwap === "menh_la_chu");
       const chuTheData = isMenhChu ? menhData : objData;
       const khachTheData = isMenhChu ? objData : menhData;
       const isKhachNu = isMenhChu ? (objGender === "nu") : (menhGender === "nu");
 
-      // Tính toán từng tầng trong 7 dữ kiện
       const results7 = chuTheData.layers.map((cLayer, idx) => {
         const kLayer = khachTheData.layers[idx];
         const qChu = QUAI_DATA[cLayer.quaiSo];
         const qKhach = QUAI_DATA[kLayer.quaiSo];
         const giai = giaiCheHoaChuan(cLayer.quaiSo, kLayer.quaiSo, cLayer.he, isKhachNu);
-
-        return {
-          idx,
-          ten: cLayer.ten,
-          he: cLayer.he,
-          qChu,
-          qKhach,
-          giai
-        };
+        return { idx, ten: cLayer.ten, he: cLayer.he, qChu, qKhach, giai };
       });
 
-      // Tính tỷ lệ Cát / Hung của 7 dữ kiện hiện tại & bức tranh 4 trụ nếu đang xem Lịch Biểu
       const catCount = results7.filter(r => r.giai.isCat).length;
       const catPct = Math.round((catCount / 7) * 100);
-      const hungPct = 100 - catPct;
-
-      let fourPillarsOverview = "";
-      if (mode === "lich") {
-        const kDateStr = document.getElementById("ch_khach_date").value;
-        const kChiIdx = parseInt(document.getElementById("ch_khach_chi").value, 10);
-        const qSet = calcQuickPillarFromDate(kDateStr, kChiIdx, "none");
-        if (qSet) {
-          const truKeys = [
-            { k: "year", label: "Năm" },
-            { k: "month", label: "Tháng" },
-            { k: "day", label: "Ngày" },
-            { k: "hour", label: "Giờ" }
-          ];
-          const truScores = truKeys.map(t => {
-            const mP = context.tuTru[t.k];
-            const mPhi = t.k === "year" ? context.cungPhi.yearActive : context.cungPhi[t.k];
-            const mD = buildPillar7Layers(mP.canIdx, mP.chiIdx, mPhi, { isMenhChuBatTu: true, gender: menhGender });
-            const kP = qSet[t.k];
-            const kD = buildPillar7Layers(kP.canIdx, kP.chiIdx, kP.phi, { isMenhChuBatTu: false, gender: "none" });
-            let cOk = 0;
-            mD.layers.forEach((l, i) => {
-              if (giaiCheHoaChuan(l.quaiSo, kD.layers[i].quaiSo, l.he, false).isCat) cOk++;
-            });
-            const pct = Math.round((cOk / 7) * 100);
-            return `<span>Trụ ${t.label} (${kD.canChi}): <strong style="color:${pct >= 57 ? '#8fd19e' : '#ff8f7d'};">${cOk}/7 cát (${pct}%)</strong></span>`;
-          });
-          fourPillarsOverview = `
-            <div style="margin-top:6px; padding-top:6px; border-top:1px dashed rgba(238,231,216,0.14); font-size:12px; display:flex; gap:12px; flex-wrap:wrap;">
-              <strong style="color:#d9ad55;">Bức tranh 4 trụ đồng ứng:</strong> ${truScores.join(" · ")}
-            </div>
-          `;
-        }
-      }
 
       summaryEl.innerHTML = `
         <div class="note-box" style="margin-top:0; border-color:${catPct >= 57 ? 'rgba(143,209,158,0.4)' : 'rgba(224,99,80,0.4)'};">
@@ -698,17 +774,15 @@
             </div>
             <div style="font-size:13px;">
               Tương tác gốc: <strong style="color:#8fd19e;">Cát ${catCount}/7 (${catPct}%)</strong> ·
-              <strong style="color:#ff8f7d;">Bất lợi ${7 - catCount}/7 (${hungPct}%)</strong>
+              <strong style="color:#ff8f7d;">Bất lợi ${7 - catCount}/7 (${100 - catPct}%)</strong>
             </div>
           </div>
-          ${fourPillarsOverview}
         </div>
       `;
 
-      window.BATTU_CONTEXT.cheHoa = { chuThe: chuTheData, khachThe: khachTheData, results7 };
+      window.BATTU_CONTEXT.cheHoa = { mode, chuThe: chuTheData, khachThe: khachTheData, results7 };
       window.CHEHOA_ENGINE = window.BATTU_CONTEXT.cheHoa;
 
-      // Render bảng 7 dữ kiện chuẩn theo cấu trúc mẫu
       matrixEl.innerHTML = `
         <table class="pillars" style="margin-top:4px; font-size:13px;">
           <thead>
@@ -760,15 +834,14 @@
           </div>
           <div>
             <strong>• Quẻ Gốc (Chủ Thể / Khách Thể):</strong>
-            ${ag.quaiGocHex.shortText} — <strong>${ag.quaiGocHex.name64}</strong>
-            (${ag.tinhTrang})
+            ${ag.quaiGocHex.shortText} — <strong>${ag.quaiGocHex.name64}</strong> (${ag.tinhTrang})
           </div>
           <div style="margin-top:6px;">
             <strong>• Luận giải Chế Hóa:</strong> ${ag.chiTietNguHanh}
           </div>
           <div style="margin-top:8px; padding:8px 10px; background:${ag.isCat ? 'rgba(143,209,158,0.08)' : 'rgba(217,173,85,0.1)'}; border:1px solid ${ag.isCat ? 'rgba(143,209,158,0.3)' : 'rgba(217,173,85,0.35)'}; border-radius:3px;">
             <span style="font-size:12px; color:${ag.isCat ? '#8fd19e' : '#d9ad55'}; font-weight:700;">
-              ${ag.isCat ? '✓ TRẠNG THÁI THUẬN LỢI (KHÔNG CẦN BIẾN ĐỔI)' : '★ QUẺ HÓA GIẢI CHUẨN (CHỦ THỂ THƯỢNG / KHÁCH BIẾN HẠ)'}
+              ${ag.isCat ? '✓ TRẠNG THÁI THUẬN LỢI (KHÔNG CẦN BIẾN ĐỔI)' : '★ QUẺ HÓA GIẢI / QUẺ NGŨ LINH MỤC TIÊU (CHỦ THỂ THƯỢNG / KHÁCH BIẾN HẠ)'}
             </span><br>
             <span style="font-size:15px; font-weight:700; color:#eee7d8;">${ag.quaiHoaGiaiHex.shortText}</span>
             — <strong style="color:#d9ad55;">${ag.quaiHoaGiaiHex.name64}</strong>
