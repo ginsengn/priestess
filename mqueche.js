@@ -1,32 +1,5 @@
 /* =========================================================================
- * mqueche.js — MODULE TÍNH QUẺ CHẾ (Kế thừa toàn bộ logic nền + m01..m08 + MCL)
- * Đặt sau m08.js trong total.html.
- *
- * CHỨC NĂNG CHÍNH:
- * 1) Nhập thủ công tên Quẻ Chế có Autocomplete + Auto-correct thông minh:
- *    - Hỗ trợ gõ không dấu / sai dấu (vd: "thien thuy" -> "Thiên Thủy Tụng",
- *      "hoa thien" -> "Hỏa Thiên Đại Hữu", "thuy hoa" -> "Thủy Hỏa Ký Tế"...).
- *    - Tự động nhận diện Họ Quẻ (Cung) và Quẻ Chủ mà không cần chọn dropdown.
- * 2) Bộ quét & chấm điểm tìm Hào Động chế quẻ (mặc định quét 1 hào động chuẩn
- *    Chiến Lược, có tùy chọn quét cả 2 hào động nếu cần):
- *    - Kiểm tra Tứ Trị (Nhật, Nguyệt, Thái Tuế, Thời) & Tuần Không (m01/nền).
- *    - Kiểm tra Mộ Khố 3 tầng (m03): Mộ tại Nhật/Nguyệt, Hào Tĩnh Mộ Hào Động,
- *      Động Hóa Mộ cùng tuyến.
- *    - Kiểm tra Xung - Phá - Ám Động (m04 / m06), Lục Hại, Lục Phá, Nhị Hình,
- *      Tam Hình (Dần-Tỵ-Thân, Sửu-Tuất-Mùi) lên Thế - Ứng - Dụng Thần.
- *    - Kiểm tra tương tác Hào Động & Hào Biến lên Thế - Ứng - Dụng Thần theo
- *      chuẩn Chiến Lược (MCL_CORE) và Thế-Dụng (m08):
- *        + LOẠI NGAY (BẤT ỔN): Hào Động hoặc Hào Biến khắc/xung phá/hình/hại
- *          lên Thế, Ứng, hoặc Dụng Thần; Hào Biến hồi đầu khắc Hào Động gây
- *          lụy cho Thế/Dụng; Thế/Ứng/Dụng rơi vào Kỵ/Cừu Thần động phá hoặc
- *          Mộ/Nguyệt Phá/Nhật Phá/Chân Không.
- *        + XẾP HẠNG ƯU TIÊN:
- *          * HẠNG S (Mỹ mãn - Tròn đẹp 100%): Thế, Ứng, Dụng Thần đều Vượng/Tướng
- *            hoặc ổn định; Hào Động / Hào Biến SINH hoặc HỢP cho Thế / Dụng / Ứng;
- *            không có bất kỳ xung/hình/hại/mộ/phá nào.
- *          * HẠNG A (An toàn - Không hại): Hào Động / Hào Biến không sinh mạnh
- *            cho Thế/Ứng/Dụng (tỷ hòa hoặc sinh khác tuyến), nhưng TUYỆT ĐỐI
- *            KHÔNG gây hại lên Thế, Ứng, Dụng Thần, các hào trọng điểm an toàn.
+ * mqueche.js — MODULE TÍNH QUẺ CHẾ (BẢN ĐẦY ĐỦ & TỰ ĐỘNG TƯƠNG THÍCH DOM)
  * ========================================================================= */
 (function () {
     "use strict";
@@ -159,11 +132,12 @@
         const tueChi = parseChi(tueFull);
         const thoiChi = parseChi(thoiFull);
 
-        // Tuần Không: ưu tiên m01 -> ô Tuần Không nền -> tính từ Nhật
         let tkChi = [g("m01_tkChi1"), g("m01_tkChi2")].filter(Boolean);
         if (!tkChi.length && window.LH_BRIDGE) {
-            const b = window.LH_BRIDGE.collect();
-            tkChi = b.tuanKhong.chi || [];
+            try {
+                const b = window.LH_BRIDGE.collect();
+                tkChi = (b && b.tuanKhong && b.tuanKhong.chi) ? b.tuanKhong.chi : [];
+            } catch (e) {}
         }
 
         return { nhatFull, nguyetFull, tueFull, thoiFull, nhatChi, nguyetChi, tueChi, thoiChi, tkChi };
@@ -176,9 +150,9 @@
         for (let h = 1; h <= 6; h++) {
             const i = h - 1;
             const nap = data.n[i];
-            const chiHanh = getChiHanh(nap);
+            const chiHanh = (typeof getChiHanh === "function") ? getChiHanh(nap) : nap.replace(/\(Thế\)|\(Ứng\)/g, "").trim().split(/\s+/).slice(-2).join(" ");
             const chi = chiHanh.split(" ")[0];
-            const hanh = getHanh(chiHanh);
+            const hanh = (typeof getHanh === "function") ? getHanh(chiHanh) : (chiHanh.split(" ")[1] || CHI_HANH[chi] || "");
             const theUng = nap.includes("(Thế)") ? "Thế" : (nap.includes("(Ứng)") ? "Ứng" : "");
             haoList.push({
                 hao: h,
@@ -204,15 +178,16 @@
                 for (let h = 1; h <= 6; h++) {
                     const i = h - 1;
                     const napB = found.data.n[i];
-                    const chB = getChiHanh(napB);
+                    const chB = (typeof getChiHanh === "function") ? getChiHanh(napB) : napB.replace(/\(Thế\)|\(Ứng\)/g, "").trim().split(/\s+/).slice(-2).join(" ");
                     const chiB = chB.split(" ")[0];
-                    const hanhB = getHanh(chB);
+                    const hanhB = (typeof getHanh === "function") ? getHanh(chB) : (chB.split(" ")[1] || CHI_HANH[chiB] || "");
+                    const ltB = (typeof tinhLucThan === "function") ? tinhLucThan(hanhB, queItem.cungHanh) : tachLucThan(napB);
                     bienHaoList.push({
                         hao: h,
                         nap: napB,
                         chi: chiB,
                         hanh: hanhB,
-                        lucThan: tinhLucThan(hanhB, queItem.cungHanh)
+                        lucThan: ltB
                     });
                 }
                 bienQue = { name: found.name, cungName: found.cung.name, haoList: bienHaoList };
@@ -230,7 +205,6 @@
         const haoUng = haoList.find(h => h.theUng === "Ứng");
         const dsHaoDung = haoList.filter(h => h.lucThan === dungThanChon);
 
-        // Kiểm tra Dụng Thần có nằm ở Hào Biến không nếu Quẻ Chính khuyết
         let dungBienList = [];
         if (dsHaoDung.length === 0 && bienQue) {
             dongArr.forEach(h => {
@@ -248,24 +222,23 @@
             return { hopLe: false, lyDoLoai: [`Dụng Thần "${dungThanChon}" không hiện diện trong Quẻ Chính lẫn Hào Biến (ẩn Phục Thần, không phù hợp lập Quẻ Chế chủ động).`] };
         }
 
-        const batOn = [];      // Các lỗi vi phạm bắt buộc loại
-        const diemCong = [];   // Các điểm tốt làm tròn đẹp quẻ
-        const trungTinh = [];  // Các điểm bình hòa / chấp nhận được
-        let score = 50;        // Điểm nền trung tính
+        const batOn = [];
+        const diemCong = [];
+        const trungTinh = [];
+        let score = 50;
 
         const nhat = ctx.nhatChi;
         const nguyet = ctx.nguyetChi;
         const tue = ctx.tueChi;
         const tkChi = ctx.tkChi || [];
 
-        // Tập hợp các Chi xuất hiện để check Tam Hình (Dần-Tỵ-Thân, Sửu-Tuất-Mùi)
         const allActiveChis = [nhat, nguyet, tue, haoThe.chi, haoUng.chi, ...dsHaoDung.map(d => d.chi)];
         dongArr.forEach(h => {
             allActiveChis.push(haoList[h - 1].chi);
             if (bienQue) allActiveChis.push(bienQue.haoList[h - 1].chi);
         });
 
-        // 1. Hàm kiểm tra nội tại của 1 hào trọng điểm (Thế / Ứng / Dụng Thần)
+        // 1. Kiểm tra nội tại của từng hào trọng điểm (Thế / Ứng / Dụng Thần)
         function kiemTraHaoTrongDiem(hObj, vaiTro) {
             const chi = hObj.chi;
             const rankNguyet = getRank(chi, nguyet);
@@ -273,7 +246,7 @@
             const isDong = hObj.isDong;
             const hb = (isDong && bienQue) ? bienQue.haoList[hObj.hao - 1] : null;
 
-            // a) Kiểm tra Tuần Không (m01/m02/m04)
+            // a) Tuần Không
             if (tkChi.includes(chi)) {
                 if (rankNguyet <= 2 && rankNhat <= 2 && !isDong) {
                     batOn.push(`${vaiTro} (Hào ${hObj.hao} ${chi}) rơi vào CHÂN KHÔNG (Tuần Không + Hưu/Tù/Tử).`);
@@ -283,7 +256,7 @@
                 }
             }
 
-            // b) Kiểm tra Nhật/Nguyệt Xung - Phá (m04/m06)
+            // b) Nhật/Nguyệt Xung - Phá
             if (nguyet && laXung(nguyet, chi)) {
                 const coNeoNhat = nhat && (nhat === chi || laHop(nhat, chi));
                 const coNeoBien = hb && laHop(hb.chi, chi);
@@ -303,7 +276,7 @@
                 }
             }
 
-            // c) Kiểm tra Nhập Mộ 3 tầng (m03)
+            // c) Nhập Mộ 3 tầng
             const moChi = MO_MAP[chi];
             if (moChi) {
                 if (nhat === moChi || nguyet === moChi) {
@@ -322,7 +295,7 @@
                 }
             }
 
-            // d) Kiểm tra Hình / Hại / Phá từ Nhật - Nguyệt (m04/m05)
+            // d) Hình / Hại / Phá từ Nhật - Nguyệt
             if (nguyet) {
                 if (laKhac(nguyet, chi) && (!nhat || (!laSinh(nhat, chi) && nhat !== chi))) {
                     batOn.push(`${vaiTro} (Hào ${hObj.hao} ${chi}) bị Nguyệt Lệnh (${nguyet}) khắc thương mà không có Nhật cứu.`);
@@ -348,7 +321,7 @@
                 }
             }
 
-            // e) Nếu chính hào trọng điểm này Động -> xét Hào Biến của nó (m04/m08)
+            // e) Xét Hào Biến của chính hào trọng điểm nếu nó Động
             if (isDong && hb) {
                 if (laKhac(hb.chi, chi)) {
                     batOn.push(`${vaiTro} (Hào ${hObj.hao} ${chi}) động hóa HỒI ĐẦU KHẮC (${hb.chi}) → tự chuốc họa.`);
@@ -381,7 +354,6 @@
             }
         }
 
-        // Chạy kiểm tra nội tại cho Thế, Ứng và từng Dụng Thần
         kiemTraHaoTrongDiem(haoThe, "THẾ");
         if (haoUng.hao !== haoThe.hao) kiemTraHaoTrongDiem(haoUng, "ỨNG");
         dsHaoDung.forEach(hd => {
@@ -408,22 +380,17 @@
             const hDong = haoList[hDongNum - 1];
             const hBien = bienQue ? bienQue.haoList[hDongNum - 1] : null;
 
-            // Kiểm tra Hào Biến có bị Tứ Trị khắc xung nát hoặc Hồi đầu khắc Hào Động không
-            if (hBien) {
-                if (laKhac(hBien.chi, hDong.chi) && hDong.hao !== haoThe.hao && !dsHaoDung.some(d => d.hao === hDong.hao)) {
-                    // Nếu Hào Động này vốn đang sinh cho Thế hoặc Dụng mà bị Hồi đầu khắc -> mất lực cứu
-                    if (laSinh(hDong.chi, haoThe.chi) || dsHaoDung.some(d => laSinh(hDong.chi, d.chi))) {
-                        score -= 8;
-                        trungTinh.push(`Hào Động ${hDongNum} (${hDong.chi}) sinh trợ nhưng bị Biến (${hBien.chi}) hồi đầu khắc nên lực giảm.`);
-                    }
+            if (hBien && laKhac(hBien.chi, hDong.chi) && hDong.hao !== haoThe.hao && !dsHaoDung.some(d => d.hao === hDong.hao)) {
+                if (laSinh(hDong.chi, haoThe.chi) || dsHaoDung.some(d => laSinh(hDong.chi, d.chi))) {
+                    score -= 8;
+                    trungTinh.push(`Hào Động ${hDongNum} (${hDong.chi}) sinh trợ nhưng bị Biến (${hBien.chi}) hồi đầu khắc nên lực giảm.`);
                 }
             }
 
             mucTieuList.forEach(mt => {
-                // Bỏ qua chính nó (đã xét ở phần nội tại trên)
                 if (mt.obj.hao === hDong.hao) return;
 
-                // Tác động từ Hào Động -> Mục tiêu (Thế / Ứng / Dụng)
+                // Tác động từ Hào Động -> Mục tiêu
                 if (laKhac(hDong.chi, mt.obj.chi)) {
                     batOn.push(`Hào Động ${hDongNum} (${hDong.lucThan} ${hDong.chi}) KHẮC trực tiếp ${mt.ten} (Hào ${mt.obj.hao} ${mt.obj.chi}).`);
                 }
@@ -446,7 +413,7 @@
                     diemCong.push(`Hào Động ${hDongNum} (${hDong.lucThan} ${hDong.chi}) LỤC HỢP với ${mt.ten} (Hào ${mt.obj.hao} ${mt.obj.chi}).`);
                 }
 
-                // Tác động từ Hào Biến -> Mục tiêu (Thế / Ứng / Dụng)
+                // Tác động từ Hào Biến -> Mục tiêu
                 if (hBien) {
                     if (laKhac(hBien.chi, mt.obj.chi)) {
                         batOn.push(`Hào Biến vị trí ${hDongNum} (${hBien.lucThan} ${hBien.chi}) KHẮC ${mt.ten} (Hào ${mt.obj.hao} ${mt.obj.chi}).`);
@@ -487,7 +454,7 @@
                         diemCong.push(`Module Chiến Lược xác nhận thuận: ${mclVerdict}`);
                     }
                 }
-            } catch (e) { /* bỏ qua nếu MCL_CORE thiếu Tứ Trị */ }
+            } catch (e) {}
         }
 
         // 4. Phân loại kết quả cuối cùng
@@ -524,323 +491,356 @@
     }
 
     /* =====================================================================
-     * GIAO DIỆN UI (GẮN QUA moduleSlot() CỦA total.html)
+     * GIAO DIỆN UI & KHỞI TẠO AN TOÀN CHO PHICUNGTUTRUV3.HTML
      * ===================================================================== */
     const lucThanOpts = LUC_THAN_LIST.map(lt => `<option value="${lt}">${lt}</option>`).join("");
 
     const boxHtml = `
-        <div class="header" style="border-bottom: 1px solid var(--gold); padding: 5px 0 10px 0; margin-bottom: 15px; display:flex; justify-content:space-between; align-items:center;">
-            <h1 style="font-size: 1.1rem; color: var(--gold); margin: 0; text-transform: uppercase;">MODULE TÍNH QUẺ CHẾ (TỔNG HỢP M01–M08)</h1>
-            <button type="button" id="mqc_toggleBtn" class="btn-secondary" style="width:auto; margin:0; padding:4px 10px; font-size:0.7rem;">&#9650; Thu gọn</button>
+        <div class="header" style="border-bottom: 1px solid var(--gold, #d4af37); padding: 5px 0 10px 0; margin-bottom: 15px; display:flex; justify-content:space-between; align-items:center;">
+            <h1 style="font-size: 1.1rem; color: var(--gold, #d4af37); margin: 0; text-transform: uppercase;">MODULE TÍNH QUẺ CHẾ (TỔNG HỢP M01–M08)</h1>
+            <button type="button" id="mqc_toggleBtn" class="btn-secondary" style="width:auto; margin:0; padding:4px 10px; font-size:0.7rem; background:transparent; border:1px solid var(--gold, #d4af37); color:var(--gold, #d4af37); border-radius:6px; cursor:pointer;">&#9650; Thu gọn</button>
         </div>
 
         <div id="mqc_body">
-            <p style="font-size:0.72rem; color:#aaa; margin:0 0 12px; line-height:1.45;">
+            <p style="font-size:0.74rem; color:#aaa; margin:0 0 12px; line-height:1.45;">
                 Nhập tên Quẻ muốn chế (gõ tắt không dấu như <b>"thien thuy"</b>, <b>"hoa thien"</b> để tự điền), chọn <b>Dụng Thần</b> cần cầu. Hệ thống sẽ quét toàn bộ phương án Hào Động dựa trên Tứ Trị &amp; logic <b>m01–m08 + Chiến Lược</b> để tìm hào động giúp <b>Thế - Ứng - Dụng Thần</b> an toàn tuyệt đối (không Mộ, Xung, Phá, Hình, Hại) hoặc tròn đẹp mỹ mãn.
             </p>
 
-            <div class="m-grid">
+            <div class="m-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                 <div class="input-suggest-box" style="position:relative;">
-                    <label>Tên Quẻ Chế (Tự động sửa &amp; điền)</label>
-                    <input type="text" id="mqc_tenQue" placeholder="Vd: thien thuy, hoa thien..." autocomplete="off">
-                    <div id="mqc_sugQue" class="suggestions-list"></div>
+                    <label style="display:block; font-size:0.75rem; margin-bottom:4px;">Tên Quẻ Chế (Tự động sửa &amp; điền)</label>
+                    <input type="text" id="mqc_tenQue" placeholder="Vd: thien thuy, hoa thien..." autocomplete="off" style="width:100%; padding:10px; border-radius:8px; border:1px solid #444; background:#252525; color:#fff; box-sizing:border-box;">
+                    <div id="mqc_sugQue" class="suggestions-list" style="display:none; position:absolute; left:0; right:0; top:100%; z-index:999; background:#1e1e1e; border:1px solid var(--gold, #d4af37); border-radius:6px; max-height:180px; overflow-y:auto;"></div>
                 </div>
                 <div class="input-suggest-box">
-                    <label>Dụng Thần Trọng Điểm Cần Ổn</label>
-                    <select id="mqc_dungThan">
+                    <label style="display:block; font-size:0.75rem; margin-bottom:4px;">Dụng Thần Trọng Điểm Cần Ổn</label>
+                    <select id="mqc_dungThan" style="width:100%; padding:10px; border-radius:8px; border:1px solid #444; background:#252525; color:#fff; box-sizing:border-box;">
                         ${lucThanOpts}
                     </select>
                 </div>
             </div>
 
-            <div class="m-grid" style="margin-top:6px;">
+            <div class="m-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
                 <div class="input-suggest-box">
-                    <label>Phạm Vi Quét Hào Động</label>
-                    <select id="mqc_cheDoQuet">
+                    <label style="display:block; font-size:0.75rem; margin-bottom:4px;">Phạm Vi Quét Hào Động</label>
+                    <select id="mqc_cheDoQuet" style="width:100%; padding:10px; border-radius:8px; border:1px solid #444; background:#252525; color:#fff; box-sizing:border-box;">
                         <option value="1">1 Hào Động (Chuẩn Chiến Lược — Khuyên dùng)</option>
                         <option value="1_2">1 Hào Động + 2 Hào Động (Mở rộng)</option>
                         <option value="0_1">Bao gồm cả Quẻ Tĩnh (0 hào) &amp; 1 Hào Động</option>
                     </select>
                 </div>
                 <div class="input-suggest-box" style="display:flex; align-items:flex-end;">
-                    <label style="font-size:0.72rem; cursor:pointer; padding-bottom:10px;">
+                    <label style="font-size:0.72rem; cursor:pointer; padding-bottom:8px;">
                         <input type="checkbox" id="mqc_dongBoNen" checked> Tự đồng bộ Quẻ &amp; Hào Động tốt nhất lên Form Nền
                     </label>
                 </div>
             </div>
 
-            <div id="mqc_queMatchedInfo" style="font-size:0.75rem; color:var(--gold); margin:6px 0 10px; min-height:18px;"></div>
+            <div id="mqc_queMatchedInfo" style="font-size:0.75rem; color:var(--gold, #d4af37); margin:6px 0 10px; min-height:18px;"></div>
 
-            <button type="button" class="m-btn-process" id="mqc_tinhBtn">⚡ TÌM HÀO ĐỘNG CHO QUẺ CHẾ</button>
-            <textarea id="mqc_output" class="m-output-box" readonly></textarea>
-            <button type="button" class="btn-copy" id="mqc_copyBtn" style="display:none; margin-top:10px;">📋 SAO CHÉP KẾT QUẢ QUẺ CHẾ</button>
-            <div class="fallback-box" id="mqc_fallbackBox">
-                <textarea id="mqc_fallbackText" readonly></textarea>
-                <div class="fallback-hint">Trình duyệt chặn copy tự động — bấm vào ô trên để chọn hết rồi copy thủ công</div>
+            <button type="button" class="m-btn-process" id="mqc_tinhBtn" style="width:100%; padding:12px; border-radius:8px; background:var(--gold, #d4af37); color:#000; font-weight:bold; border:none; cursor:pointer; margin-top:4px;">⚡ TÌM HÀO ĐỘNG CHO QUẺ CHẾ</button>
+            <textarea id="mqc_output" class="m-output-box" readonly style="display:none; width:100%; min-height:220px; margin-top:12px; padding:10px; border-radius:8px; background:#141414; color:#eaeaea; border:1px solid #444; font-family:monospace; font-size:0.78rem; box-sizing:border-box;"></textarea>
+            <button type="button" class="btn-copy" id="mqc_copyBtn" style="display:none; width:100%; padding:10px; margin-top:10px; border-radius:8px; border:1px solid var(--gold, #d4af37); background:transparent; color:var(--gold, #d4af37); font-weight:bold; cursor:pointer;">📋 SAO CHÉP KẾT QUẢ QUẺ CHẾ</button>
+            <div class="fallback-box" id="mqc_fallbackBox" style="display:none; margin-top:8px;">
+                <textarea id="mqc_fallbackText" readonly style="width:100%; height:100px; background:#111; color:#fff; border:1px solid #555; border-radius:6px; padding:6px;"></textarea>
+                <div class="fallback-hint" style="font-size:0.7rem; color:#999;">Trình duyệt chặn copy tự động — bấm vào ô trên để chọn hết rồi copy thủ công</div>
             </div>
         </div>
     `;
 
-    const box = moduleSlot(boxHtml);
-    const $ = (id) => box.querySelector("#" + id);
+    function mqc_mountUI() {
+        if (document.getElementById("mqc_tenQue")) return;
 
-    let danhMuc64 = [];
-    let selectedQueItem = null;
-
-    function initDanhMuc() {
-        if (danhMuc64.length === 0) danhMuc64 = layDanhMuc64Que();
-    }
-
-    // Thu gọn / Mở rộng
-    $("mqc_toggleBtn").addEventListener("click", function () {
-        const body = $("mqc_body");
-        const hidden = body.style.display === "none";
-        body.style.display = hidden ? "block" : "none";
-        this.innerHTML = hidden ? "&#9650; Thu gọn" : "&#9660; Mở rộng";
-    });
-
-    $("mqc_output").addEventListener("click", function () { this.select(); });
-    $("mqc_fallbackText").addEventListener("click", function () { this.select(); });
-
-    // Tìm khớp quẻ thông minh (Autocomplete + Auto-correct)
-    function timQueKhop(rawInput) {
-        initDanhMuc();
-        const q = boDau(rawInput);
-        if (!q) return [];
-        const tokens = q.split(" ").filter(Boolean);
-
-        // Ưu tiên khớp chính xác hoàn toàn -> bắt đầu bằng cụm từ -> chứa đủ các từ khóa
-        const exact = danhMuc64.filter(item => item.normName === q);
-        if (exact.length) return exact;
-
-        const starts = danhMuc64.filter(item => item.normName.startsWith(q));
-        const containsAll = danhMuc64.filter(item =>
-            !item.normName.startsWith(q) && tokens.every(tk => item.normName.includes(tk))
-        );
-        return [...starts, ...containsAll];
-    }
-
-    function chonQueItem(item, updateInputText) {
-        selectedQueItem = item;
-        if (updateInputText) $("mqc_tenQue").value = item.qName;
-        $("mqc_sugQue").style.display = "none";
-        $("mqc_queMatchedInfo").innerHTML = `✔ Đã nhận diện: <b>${item.qName}</b> — Họ <b>${item.cungName}</b> (${item.cungHanh})`;
-    }
-
-    // Sự kiện gõ tên quẻ -> gợi ý & auto-correct
-    $("mqc_tenQue").addEventListener("input", function () {
-        const raw = this.value;
-        const sugBox = $("mqc_sugQue");
-        sugBox.innerHTML = "";
-        selectedQueItem = null;
-
-        const matches = timQueKhop(raw);
-        if (!raw.trim() || matches.length === 0) {
-            sugBox.style.display = "none";
-            $("mqc_queMatchedInfo").innerHTML = raw.trim()
-                ? `<span style="color:#e07;">⚠ Không tìm thấy quẻ khớp với "${raw}"</span>`
-                : "";
-            return;
+        let box = null;
+        if (typeof moduleSlot === "function") {
+            try {
+                box = moduleSlot(boxHtml);
+            } catch (e) {
+                console.warn("moduleSlot lỗi, chuyển sang chế độ chèn dự phòng:", e);
+            }
         }
 
-        // Nếu chỉ có đúng 1 quẻ duy nhất khớp -> nhận diện sẵn ngay
-        if (matches.length === 1) {
-            selectedQueItem = matches[0];
-            $("mqc_queMatchedInfo").innerHTML = `✔ Khớp duy nhất: <b>${matches[0].qName}</b> (Họ ${matches[0].cungName} - ${matches[0].cungHanh}) — nhấn Enter hoặc bấm Tính để tự điền.`;
-        } else {
-            $("mqc_queMatchedInfo").innerHTML = `Gợi ý ${matches.length} quẻ (chọn hoặc gõ thêm): <b>${matches[0].qName}</b>...`;
+        if (!box) {
+            box = document.createElement("div");
+            box.className = "box module-container";
+            box.style.marginTop = "16px";
+            box.style.padding = "15px";
+            box.style.background = "#1b1b1b";
+            box.style.border = "1px solid #333";
+            box.style.borderRadius = "10px";
+            box.innerHTML = boxHtml;
+
+            const targetContainer =
+                document.getElementById("module-slots") ||
+                document.getElementById("modulesWrapper") ||
+                document.getElementById("result") ||
+                document.body;
+            targetContainer.appendChild(box);
         }
 
-        matches.slice(0, 10).forEach(item => {
-            const div = document.createElement("div");
-            div.className = "suggestion-item";
-            div.innerText = `${item.qName} (Họ ${item.cungName})`;
-            div.addEventListener("click", function () {
-                chonQueItem(item, true);
-            });
-            sugBox.appendChild(div);
+        const $ = (id) => box.querySelector("#" + id);
+        if (!$("mqc_tenQue")) return;
+
+        let danhMuc64 = [];
+        let selectedQueItem = null;
+
+        function initDanhMuc() {
+            if (danhMuc64.length === 0) danhMuc64 = layDanhMuc64Que();
+        }
+
+        $("mqc_toggleBtn").addEventListener("click", function () {
+            const body = $("mqc_body");
+            const hidden = body.style.display === "none";
+            body.style.display = hidden ? "block" : "none";
+            this.innerHTML = hidden ? "&#9650; Thu gọn" : "&#9660; Mở rộng";
         });
-        sugBox.style.display = "block";
-    });
 
-    // Khi rời ô nhập (blur) hoặc nhấn Enter -> tự động Auto-fill tên quẻ khớp nhất
-    $("mqc_tenQue").addEventListener("keydown", function (e) {
-        if (e.key === "Enter") {
-            e.preventDefault();
-            const matches = timQueKhop(this.value);
-            if (matches.length > 0) chonQueItem(matches[0], true);
-            $("mqc_tinhBtn").click();
+        $("mqc_output").addEventListener("click", function () { this.select(); });
+        $("mqc_fallbackText").addEventListener("click", function () { this.select(); });
+
+        function timQueKhop(rawInput) {
+            initDanhMuc();
+            const q = boDau(rawInput);
+            if (!q) return [];
+            const tokens = q.split(" ").filter(Boolean);
+
+            const exact = danhMuc64.filter(item => item.normName === q);
+            if (exact.length) return exact;
+
+            const starts = danhMuc64.filter(item => item.normName.startsWith(q));
+            const containsAll = danhMuc64.filter(item =>
+                !item.normName.startsWith(q) && tokens.every(tk => item.normName.includes(tk))
+            );
+            return [...starts, ...containsAll];
         }
-    });
-    $("mqc_tenQue").addEventListener("blur", function () {
-        setTimeout(() => {
+
+        function chonQueItem(item, updateInputText) {
+            selectedQueItem = item;
+            if (updateInputText) $("mqc_tenQue").value = item.qName;
             $("mqc_sugQue").style.display = "none";
-            if (!selectedQueItem && this.value.trim()) {
+            $("mqc_queMatchedInfo").innerHTML = `✔ Đã nhận diện: <b>${item.qName}</b> — Họ <b>${item.cungName}</b> (${item.cungHanh})`;
+        }
+
+        $("mqc_tenQue").addEventListener("input", function () {
+            const raw = this.value;
+            const sugBox = $("mqc_sugQue");
+            sugBox.innerHTML = "";
+            selectedQueItem = null;
+
+            if (typeof dataDich === "undefined") {
+                $("mqc_queMatchedInfo").innerHTML = `<span style="color:#e07;">⚠ Chưa nạp được dữ liệu 64 quẻ (dataDich) từ luchao_core.js!</span>`;
+                return;
+            }
+
+            const matches = timQueKhop(raw);
+            if (!raw.trim() || matches.length === 0) {
+                sugBox.style.display = "none";
+                $("mqc_queMatchedInfo").innerHTML = raw.trim()
+                    ? `<span style="color:#e07;">⚠ Không tìm thấy quẻ khớp với "${raw}"</span>`
+                    : "";
+                return;
+            }
+
+            if (matches.length === 1) {
+                selectedQueItem = matches[0];
+                $("mqc_queMatchedInfo").innerHTML = `✔ Khớp duy nhất: <b>${matches[0].qName}</b> (Họ ${matches[0].cungName} - ${matches[0].cungHanh}) — nhấn Enter hoặc bấm Tính để tự điền.`;
+            } else {
+                $("mqc_queMatchedInfo").innerHTML = `Gợi ý ${matches.length} quẻ (chọn hoặc gõ thêm): <b>${matches[0].qName}</b>...`;
+            }
+
+            matches.slice(0, 10).forEach(item => {
+                const div = document.createElement("div");
+                div.className = "suggestion-item";
+                div.style.padding = "8px 10px";
+                div.style.cursor = "pointer";
+                div.style.borderBottom = "1px solid #333";
+                div.style.fontSize = "0.8rem";
+                div.innerText = `${item.qName} (Họ ${item.cungName})`;
+                div.addEventListener("click", function () {
+                    chonQueItem(item, true);
+                });
+                sugBox.appendChild(div);
+            });
+            sugBox.style.display = "block";
+        });
+
+        $("mqc_tenQue").addEventListener("keydown", function (e) {
+            if (e.key === "Enter") {
+                e.preventDefault();
                 const matches = timQueKhop(this.value);
                 if (matches.length > 0) chonQueItem(matches[0], true);
+                $("mqc_tinhBtn").click();
             }
-        }, 180);
-    });
+        });
 
-    // Đồng bộ Quẻ Chế & Hào Động lên Form Nền total.html
-    function dongBoLenFormNen(queItem, dongArr) {
-        const selCung = document.getElementById("selectCung");
-        const selQue = document.getElementById("selectQue");
-        if (!selCung || !selQue) return;
+        $("mqc_tenQue").addEventListener("blur", function () {
+            setTimeout(() => {
+                $("mqc_sugQue").style.display = "none";
+                if (!selectedQueItem && this.value.trim()) {
+                    const matches = timQueKhop(this.value);
+                    if (matches.length > 0) chonQueItem(matches[0], true);
+                }
+            }, 180);
+        });
 
-        selCung.value = queItem.cungKey;
-        selCung.dispatchEvent(new Event("change"));
+        function dongBoLenFormNen(queItem, dongArr) {
+            const selCung = document.getElementById("selectCung");
+            const selQue = document.getElementById("selectQue");
+            if (!selCung || !selQue) return;
 
-        setTimeout(() => {
-            selQue.value = queItem.qName;
-            selQue.dispatchEvent(new Event("change"));
+            selCung.value = queItem.cungKey;
+            selCung.dispatchEvent(new Event("change"));
 
-            // Cập nhật biến selectedDong toàn cục & giao diện hào động nếu hàm nền tồn tại
-            if (typeof selectedDong !== "undefined" && Array.isArray(selectedDong)) {
-                selectedDong.length = 0;
-                dongArr.forEach(h => selectedDong.push(h));
-                if (typeof renderQue === "function") renderQue();
+            setTimeout(() => {
+                selQue.value = queItem.qName;
+                selQue.dispatchEvent(new Event("change"));
+
+                if (typeof selectedDong !== "undefined" && Array.isArray(selectedDong)) {
+                    selectedDong.length = 0;
+                    dongArr.forEach(h => selectedDong.push(h));
+                    if (typeof renderQue === "function") renderQue();
+                }
+            }, 30);
+        }
+
+        $("mqc_tinhBtn").addEventListener("click", function () {
+            const rawQue = $("mqc_tenQue").value.trim();
+            if (!selectedQueItem && rawQue) {
+                const matches = timQueKhop(rawQue);
+                if (matches.length > 0) chonQueItem(matches[0], true);
             }
-        }, 30);
+            if (!selectedQueItem) {
+                alert("Vui lòng nhập tên Quẻ muốn chế (ví dụ: thiên thủy, hỏa thiên...).");
+                return;
+            }
+
+            const ctx = layBoiCanhThoiGian();
+            if (!ctx.nhatChi || !ctx.nguyetChi) {
+                alert("Vui lòng nhập đầy đủ Nhật Thần và Nguyệt Lệnh ở phần Tứ Trị phía trên để hệ thống kiểm tra Mộ, Xung, Phá, Vượng Suy!");
+                return;
+            }
+
+            const dungThan = $("mqc_dungThan").value;
+            const cheDoQuet = $("mqc_cheDoQuet").value;
+
+            const toHopList = [];
+            if (cheDoQuet === "0_1") toHopList.push([]);
+            for (let h = 1; h <= 6; h++) toHopList.push([h]);
+            if (cheDoQuet === "1_2") {
+                for (let h1 = 1; h1 <= 5; h1++) {
+                    for (let h2 = h1 + 1; h2 <= 6; h2++) {
+                        toHopList.push([h1, h2]);
+                    }
+                }
+            }
+
+            const ketQuaTatCa = toHopList.map(dongArr =>
+                danhGiaToHopQueChe(selectedQueItem, dongArr, dungThan, ctx)
+            );
+
+            const hopLeList = ketQuaTatCa
+                .filter(k => k.hopLe)
+                .sort((a, b) => b.score - a.score);
+
+            const biLoaiList = ketQuaTatCa.filter(k => !k.hopLe);
+
+            if ($("mqc_dongBoNen").checked) {
+                const bestDong = hopLeList.length > 0 ? hopLeList[0].dongArr : [];
+                dongBoLenFormNen(selectedQueItem, bestDong);
+            }
+
+            let out = `=== KẾT QUẢ TÍNH QUẺ CHẾ (TỔNG HỢP LOGIC M01–M08 & CHIẾN LƯỢC) ===\n`;
+            out += `• Quẻ Chủ Chế   : ${selectedQueItem.qName} (Họ ${selectedQueItem.cungName} - ${selectedQueItem.cungHanh})\n`;
+            out += `• Dụng Thần Cầu : ${dungThan}\n`;
+            out += `• Tứ Trị Áp Dụng: Nhật ${ctx.nhatFull || ctx.nhatChi} | Nguyệt ${ctx.nguyetFull || ctx.nguyetChi}` +
+                   (ctx.tueFull ? ` | Tuế ${ctx.tueFull}` : ``) +
+                   (ctx.thoiFull ? ` | Thời ${ctx.thoiFull}` : ``) + `\n`;
+            out += `• Tuần Không    : ${ctx.tkChi.length ? ctx.tkChi.join(", ") : "Không có"}\n\n`;
+
+            if (hopLeList.length > 0) {
+                out += `✅ TÌM THẤY ${hopLeList.length} PHƯƠNG ÁN HÀO ĐỘNG AN TOÀN / ĐẸP CHO QUẺ CHẾ:\n`;
+                out += `========================================================================\n`;
+                hopLeList.forEach((item, idx) => {
+                    const dongLabel = item.dongArr.length === 0
+                        ? "QUẺ TĨNH (Không hào động)"
+                        : `ĐỘNG HÀO ${item.dongArr.join(", ")} -> Biến Quẻ: ${item.bienQueName}`;
+                    out += `\n[#${idx + 1}] ${dongLabel}\n`;
+                    out += `    Xếp loại : ${item.nhanXepHang} (Điểm tổng hợp: ${item.score})\n`;
+                    out += `    Trục chính: Thế (Hào ${item.haoThe.hao} ${item.haoThe.lucThan} ${item.haoThe.chi}) | Ứng (Hào ${item.haoUng.hao} ${item.haoUng.lucThan} ${item.haoUng.chi}) | Dụng: ${item.dsHaoDung.map(d => `Hào ${d.hao} (${d.chi})`).join(", ")}\n`;
+
+                    if (item.diemCong.length > 0) {
+                        out += `    + Điểm Cát / Trợ Lực:\n`;
+                        item.diemCong.forEach(c => { out += `      • ${c}\n`; });
+                    } else {
+                        out += `    + Điểm Cát / Trợ Lực: Không có lực sinh trợ đặc biệt (trạng thái bình hòa tự nhiên).\n`;
+                    }
+
+                    if (item.trungTinh.length > 0) {
+                        out += `    ~ Lưu ý nhẹ (không gây hại):\n`;
+                        item.trungTinh.forEach(t => { out += `      • ${t}\n`; });
+                    }
+                    out += `    ✔ Cam kết an toàn: Tuyệt đối KHÔNG xung, phá, khắc, hình, hại hay nhập Mộ lên Thế - Ứng - ${dungThan}.\n`;
+                });
+            } else {
+                out += `⚠️ CẢNH BÁO: KHÔNG CÓ PHƯƠNG ÁN HÀO ĐỘNG NÀO TRONG QUẺ "${selectedQueItem.qName}" ĐẠT CHUẨN AN TOÀN TUYỆT ĐỐI VỚI TỨ TRỊ HIỆN TẠI!\n`;
+                out += `Lý do: Tại thời điểm Nhật ${ctx.nhatChi} / Nguyệt ${ctx.nguyetChi}, bản thân trục Thế - Ứng - ${dungThan} của quẻ này đã vướng Mộ/Phá/Khắc từ Tứ Trị hoặc mọi hào động đều gây bất lợi.\n`;
+                out += `=> Khuyến nghị: Đổi sang tên Quẻ Chế khác hoặc đổi sang khung giờ/ngày Tứ Trị khác.\n`;
+            }
+
+            if (biLoaiList.length > 0) {
+                out += `\n--- CHI TIẾT CÁC PHƯƠNG ÁN ĐÃ BỊ LOẠI DO GÂY HẠI / BẤT ỔN (${biLoaiList.length} phương án) ---\n`;
+                biLoaiList.forEach(item => {
+                    const dongLabel = item.dongArr.length === 0 ? "Quẻ Tĩnh" : `Động Hào ${item.dongArr.join(", ")} (Biến ${item.bienQueName})`;
+                    out += `• ${dongLabel}:\n`;
+                    (item.batOn || item.lyDoLoai || []).forEach(err => { out += `   - [BẤT ỔN] ${err}\n`; });
+                });
+            }
+
+            out += `\n=== HẾT KẾT QUẢ TÍNH QUẺ CHẾ ===`;
+
+            window.M_QUECHE_DATA = {
+                que: selectedQueItem,
+                dungThan: dungThan,
+                tuTri: ctx,
+                hopLe: hopLeList,
+                biLoai: biLoaiList
+            };
+
+            const outEl = $("mqc_output");
+            outEl.value = out;
+            outEl.style.display = "block";
+            $("mqc_copyBtn").style.display = "block";
+            $("mqc_fallbackBox").style.display = "none";
+        });
+
+        $("mqc_copyBtn").addEventListener("click", function () {
+            const text = $("mqc_output").value;
+            if (!text) return;
+            const btn = $("mqc_copyBtn");
+            function showSuccess() {
+                $("mqc_fallbackBox").style.display = "none";
+                btn.innerText = "✅ ĐÃ SAO CHÉP KẾT QUẢ QUẺ CHẾ!";
+                setTimeout(() => { btn.innerText = "📋 SAO CHÉP KẾT QUẢ QUẺ CHẾ"; }, 2000);
+            }
+            function showFallback() {
+                const fb = $("mqc_fallbackBox");
+                const ta = $("mqc_fallbackText");
+                ta.value = text;
+                fb.style.display = "block";
+                ta.focus();
+                ta.select();
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(showSuccess).catch(showFallback);
+            } else {
+                showFallback();
+            }
+        });
     }
 
-    // Xử lý chính: Quét & xuất kết quả Quẻ Chế
-    $("mqc_tinhBtn").addEventListener("click", function () {
-        const rawQue = $("mqc_tenQue").value.trim();
-        if (!selectedQueItem && rawQue) {
-            const matches = timQueKhop(rawQue);
-            if (matches.length > 0) chonQueItem(matches[0], true);
-        }
-        if (!selectedQueItem) {
-            alert("Vui lòng nhập tên Quẻ muốn chế (ví dụ: thiên thủy, hỏa thiên...).");
-            return;
-        }
-
-        const ctx = layBoiCanhThoiGian();
-        if (!ctx.nhatChi || !ctx.nguyetChi) {
-            alert("Vui lòng nhập đầy đủ Nhật Thần và Nguyệt Lệnh ở phần Tứ Trị phía trên để hệ thống kiểm tra Mộ, Xung, Phá, Vượng Suy!");
-            return;
-        }
-
-        const dungThan = $("mqc_dungThan").value;
-        const cheDoQuet = $("mqc_cheDoQuet").value;
-
-        // Tạo danh sách các tổ hợp hào động cần thử
-        const toHopList = [];
-        if (cheDoQuet === "0_1") toHopList.push([]);
-        for (let h = 1; h <= 6; h++) toHopList.push([h]);
-        if (cheDoQuet === "1_2") {
-            for (let h1 = 1; h1 <= 5; h1++) {
-                for (let h2 = h1 + 1; h2 <= 6; h2++) {
-                    toHopList.push([h1, h2]);
-                }
-            }
-        }
-
-        const ketQuaTatCa = toHopList.map(dongArr =>
-            danhGiaToHopQueChe(selectedQueItem, dongArr, dungThan, ctx)
-        );
-
-        const hopLeList = ketQuaTatCa
-            .filter(k => k.hopLe)
-            .sort((a, b) => b.score - a.score);
-
-        const biLoaiList = ketQuaTatCa.filter(k => !k.hopLe);
-
-        // Nếu bật tự đồng bộ -> đẩy phương án tốt nhất (hoặc quẻ chủ) lên Form Nền
-        if ($("mqc_dongBoNen").checked) {
-            const bestDong = hopLeList.length > 0 ? hopLeList[0].dongArr : [];
-            dongBoLenFormNen(selectedQueItem, bestDong);
-        }
-
-        // Xây dựng báo cáo kết quả text thuần
-        let out = `=== KẾT QUẢ TÍNH QUẺ CHẾ (TỔNG HỢP LOGIC M01–M08 & CHIẾN LƯỢC) ===\n`;
-        out += `• Quẻ Chủ Chế   : ${selectedQueItem.qName} (Họ ${selectedQueItem.cungName} - ${selectedQueItem.cungHanh})\n`;
-        out += `• Dụng Thần Cầu : ${dungThan}\n`;
-        out += `• Tứ Trị Áp Dụng: Nhật ${ctx.nhatFull || ctx.nhatChi} | Nguyệt ${ctx.nguyetFull || ctx.nguyetChi}` +
-               (ctx.tueFull ? ` | Tuế ${ctx.tueFull}` : ``) +
-               (ctx.thoiFull ? ` | Thời ${ctx.thoiFull}` : ``) + `\n`;
-        out += `• Tuần Không    : ${ctx.tkChi.length ? ctx.tkChi.join(", ") : "Không có"}\n\n`;
-
-        if (hopLeList.length > 0) {
-            out += `✅ TÌM THẤY ${hopLeList.length} PHƯƠNG ÁN HÀO ĐỘNG AN TOÀN / ĐẸP CHO QUẺ CHẾ:\n`;
-            out += `========================================================================\n`;
-            hopLeList.forEach((item, idx) => {
-                const dongLabel = item.dongArr.length === 0
-                    ? "QUẺ TĨNH (Không hào động)"
-                    : `ĐỘNG HÀO ${item.dongArr.join(", ")} -> Biến Quẻ: ${item.bienQueName}`;
-                out += `\n[#${idx + 1}] ${dongLabel}\n`;
-                out += `    Xếp loại : ${item.nhanXepHang} (Điểm tổng hợp: ${item.score})\n`;
-                out += `    Trục chính: Thế (Hào ${item.haoThe.hao} ${item.haoThe.lucThan} ${item.haoThe.chi}) | Ứng (Hào ${item.haoUng.hao} ${item.haoUng.lucThan} ${item.haoUng.chi}) | Dụng: ${item.dsHaoDung.map(d => `Hào ${d.hao} (${d.chi})`).join(", ")}\n`;
-
-                if (item.diemCong.length > 0) {
-                    out += `    + Điểm Cát / Trợ Lực:\n`;
-                    item.diemCong.forEach(c => { out += `      • ${c}\n`; });
-                } else {
-                    out += `    + Điểm Cát / Trợ Lực: Không có lực sinh trợ đặc biệt (trạng thái bình hòa tự nhiên).\n`;
-                }
-
-                if (item.trungTinh.length > 0) {
-                    out += `    ~ Lưu ý nhẹ (không gây hại):\n`;
-                    item.trungTinh.forEach(t => { out += `      • ${t}\n`; });
-                }
-                out += `    ✔ Cam kết an toàn: Tuyệt đối KHÔNG xung, phá, khắc, hình, hại hay nhập Mộ lên Thế - Ứng - ${dungThan}.\n`;
-            });
-        } else {
-            out += `⚠️ CẢNH BÁO: KHÔNG CÓ PHƯƠNG ÁN HÀO ĐỘNG NÀO TRONG QUẺ "${selectedQueItem.qName}" ĐẠT CHUẨN AN TOÀN TUYỆT ĐỐI VỚI TỨ TRỊ HIỆN TẠI!\n`;
-            out += `Lý do: Tại thời điểm Nhật ${ctx.nhatChi} / Nguyệt ${ctx.nguyetChi}, bản thân trục Thế - Ứng - ${dungThan} của quẻ này đã vướng Mộ/Phá/Khắc từ Tứ Trị hoặc mọi hào động đều gây bất lợi.\n`;
-            out += `=> Khuyến nghị: Đổi sang tên Quẻ Chế khác hoặc đổi sang khung giờ/ngày Tứ Trị khác.\n`;
-        }
-
-        if (biLoaiList.length > 0) {
-            out += `\n--- CHI TIẾT CÁC PHƯƠNG ÁN ĐÃ BỊ LOẠI DO GÂY HẠI / BẤT ỔN (${biLoaiList.length} phương án) ---\n`;
-            biLoaiList.forEach(item => {
-                const dongLabel = item.dongArr.length === 0 ? "Quẻ Tĩnh" : `Động Hào ${item.dongArr.join(", ")} (Biến ${item.bienQueName})`;
-                out += `• ${dongLabel}:\n`;
-                item.batOn.forEach(err => { out += `   - [BẤT ỔN] ${err}\n`; });
-            });
-        }
-
-        out += `\n=== HẾT KẾT QUẢ TÍNH QUẺ CHẾ ===`;
-
-        window.M_QUECHE_DATA = {
-            que: selectedQueItem,
-            dungThan: dungThan,
-            tuTri: ctx,
-            hopLe: hopLeList,
-            biLoai: biLoaiList
-        };
-
-        const outEl = $("mqc_output");
-        outEl.value = out;
-        outEl.style.display = "block";
-        $("mqc_copyBtn").style.display = "block";
-        $("mqc_fallbackBox").style.display = "none";
-    });
-
-    // Nút Copy kết quả
-    $("mqc_copyBtn").addEventListener("click", function () {
-        const text = $("mqc_output").value;
-        if (!text) return;
-        const btn = $("mqc_copyBtn");
-        function showSuccess() {
-            $("mqc_fallbackBox").style.display = "none";
-            btn.innerText = "✅ ĐÃ SAO CHÉP KẾT QUẢ QUẺ CHẾ!";
-            setTimeout(() => { btn.innerText = "📋 SAO CHÉP KẾT QUẢ QUẺ CHẾ"; }, 2000);
-        }
-        function showFallback() {
-            const fb = $("mqc_fallbackBox");
-            const ta = $("mqc_fallbackText");
-            ta.value = text;
-            fb.style.display = "block";
-            ta.focus();
-            ta.select();
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(showSuccess).catch(showFallback);
-        } else {
-            showFallback();
-        }
-    });
-
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", mqc_mountUI);
+    } else {
+        mqc_mountUI();
+    }
 })();
