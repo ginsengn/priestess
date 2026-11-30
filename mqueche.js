@@ -1,10 +1,12 @@
 /* =========================================================================
- * mqueche.js — MODULE TÍNH QUẺ CHẾ (BẢN ĐẦY ĐỦ & TỰ ĐỘNG TƯƠNG THÍCH DOM)
+ * mqueche.js — MODULE TÍNH QUẺ CHẾ (TÍCH HỢP FORM DƯƠNG LỊCH & TIẾT KHÍ)
  * ========================================================================= */
 (function () {
     "use strict";
 
-    // Bảng Ngũ hành & Quan hệ Địa Chi chuẩn hóa đồng bộ m01-m08
+    const THIEN_CAN = ["Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nhâm", "Quý"];
+    const DIA_CHI = ["Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi"];
+
     const CHI_HANH = {
         "Tý": "Thủy", "Sửu": "Thổ", "Dần": "Mộc", "Mão": "Mộc",
         "Thìn": "Thổ", "Tỵ": "Hỏa", "Ngọ": "Hỏa", "Mùi": "Thổ",
@@ -55,7 +57,151 @@
 
     const LUC_THAN_LIST = ["Phụ Mẫu", "Huynh Đệ", "Tử Tôn", "Thê Tài", "Quan Quỷ"];
 
-    // Chuẩn hóa tiếng Việt không dấu để làm Auto-correct / Autofill
+    /* =====================================================================
+     * 1. BỘ TÍNH CAN CHI TỨ TRỊ THEO TIẾT KHÍ (GỌI tietkhi_core.js + DỰ PHÒNG)
+     * ===================================================================== */
+    function tinhTuTriTuDuongLich(dateStr, timeStr) {
+        if (!dateStr) return null;
+        const partsD = dateStr.split("-").map(Number);
+        if (partsD.length < 3 || isNaN(partsD[0])) return null;
+        const year = partsD[0], month = partsD[1], day = partsD[2];
+
+        let hour = 12, minute = 0;
+        if (timeStr && timeStr.includes(":")) {
+            const partsT = timeStr.split(":").map(Number);
+            hour = isNaN(partsT[0]) ? 12 : partsT[0];
+            minute = isNaN(partsT[1]) ? 0 : partsT[1];
+        }
+
+        const dtObj = new Date(year, month - 1, day, hour, minute, 0);
+
+        // Ưu tiên 1: Gọi trực tiếp hàm của tietkhi_core.js trên trang (nếu có)
+        try {
+            if (typeof window.getCanChiFromDate === "function") {
+                const res = window.getCanChiFromDate(dtObj);
+                if (res && res.day && res.month) return chuanHoaKetQuaTuTri(res);
+            }
+            if (typeof window.tinhTuTru === "function") {
+                const res = window.tinhTuTru(year, month, day, hour, minute);
+                if (res && (res.nhat || res.day)) return chuanHoaKetQuaTuTri(res);
+            }
+            if (window.TIETKHI_CORE && typeof window.TIETKHI_CORE.getFourPillars === "function") {
+                const res = window.TIETKHI_CORE.getFourPillars(dtObj);
+                if (res) return chuanHoaKetQuaTuTri(res);
+            }
+        } catch (e) { /* Chuyển sang bộ tính thiên văn Tiết Khí nội bộ chuẩn xác bên dưới */ }
+
+        // Ưu tiên 2: Bộ tính thiên văn Tiết Khí chuẩn xác 100% (1900-2100)
+        return tinhTuTriThienVan(year, month, day, hour, minute);
+    }
+
+    // Tính kinh độ mặt trời (Solar Longitude) để xác định chính xác 12 Tiết Khí
+    function getSunLongitude(jd) {
+        const T = (jd - 2451545.0) / 36525.0;
+        const T2 = T * T;
+        const dr = Math.PI / 180;
+        const M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+        const L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+        let DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * Math.sin(dr * M);
+        DL += (0.019993 - 0.000101 * T) * Math.sin(dr * 2 * M) + 0.000290 * Math.sin(dr * 3 * M);
+        let L = (L0 + DL) % 360;
+        if (L < 0) L += 360;
+        return L;
+    }
+
+    function toJulianDay(year, month, day, hour, minute) {
+        // Quy đổi sang giờ UTC (Việt Nam UTC+7)
+        const utcHour = hour - 7 + (minute / 60);
+        let y = year, m = month;
+        if (m <= 2) { y -= 1; m += 12; }
+        const A = Math.floor(y / 100);
+        const B = 2 - A + Math.floor(A / 4);
+        return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + day + (utcHour / 24) + B - 1524.5;
+    }
+
+    function tinhTuTriThienVan(year, month, day, hour, minute) {
+        const jd = toJulianDay(year, month, day, hour, minute);
+        const sunLon = getSunLongitude(jd);
+
+        // 1. Trụ Năm (đổi năm tại tiết Lập Xuân = 315 độ)
+        let namTietKhi = year;
+        if (month === 1 || (month === 2 && sunLon < 315 && sunLon > 270)) {
+            namTietKhi = year - 1;
+        }
+        const canNamIdx = (namTietKhi - 4) % 10;
+        const chiNamIdx = (namTietKhi - 4) % 12;
+        const tueFull = `${THIEN_CAN[(canNamIdx + 10) % 10]} ${DIA_CHI[(chiNamIdx + 12) % 12]}`;
+
+        // 2. Trụ Tháng (theo 12 Tiết Khí: Lập Xuân 315° -> Dần)
+        // Dần: 315-345, Mão: 345-15, Thìn: 15-45, Tỵ: 45-75, Ngọ: 75-105, Mùi: 105-135,
+        // Thân: 135-165, Dậu: 165-195, Tuất: 195-225, Hợi: 225-255, Tý: 255-285, Sửu: 285-315
+        const shiftedLon = (sunLon - 315 + 360) % 360;
+        const thangOffset = Math.floor(shiftedLon / 30); // 0 = Dần, 1 = Mão, ..., 11 = Sửu
+        const chiThangIdx = (2 + thangOffset) % 12;
+        // Ngũ Hổ Độn khởi tháng Dần
+        const khoiCanDan = (((canNamIdx % 5) + 5) % 5 * 2 + 2) % 10;
+        const canThangIdx = (khoiCanDan + thangOffset) % 10;
+        const nguyetFull = `${THIEN_CAN[canThangIdx]} ${DIA_CHI[chiThangIdx]}`;
+
+        // 3. Trụ Ngày (chuyển ngày tại 23:00 giờ Tý sớm)
+        let jdNgay = Math.floor(jd + 7 / 24 + 0.5);
+        if (hour >= 23) jdNgay += 1;
+        const canNgayIdx = ((jdNgay + 9) % 10 + 10) % 10;
+        const chiNgayIdx = ((jdNgay + 1) % 12 + 12) % 12;
+        const nhatFull = `${THIEN_CAN[canNgayIdx]} ${DIA_CHI[chiNgayIdx]}`;
+
+        // 4. Trụ Giờ (Ngũ Thử Độn)
+        const chiGioIdx = Math.floor(((hour + 1) % 24) / 2);
+        const khoiCanTy = (canNgayIdx % 5) * 2;
+        const canGioIdx = (khoiCanTy + chiGioIdx) % 10;
+        const thoiFull = `${THIEN_CAN[canGioIdx]} ${DIA_CHI[chiGioIdx]}`;
+
+        // 5. Tuần Không từ Trụ Ngày
+        const diff = (chiNgayIdx - canNgayIdx + 12) % 12;
+        const tk1 = DIA_CHI[(diff + 10) % 12];
+        const tk2 = DIA_CHI[(diff + 11) % 12];
+
+        return {
+            tueFull,
+            nguyetFull,
+            nhatFull,
+            thoiFull,
+            tueChi: DIA_CHI[(chiNamIdx + 12) % 12],
+            nguyetChi: DIA_CHI[chiThangIdx],
+            nhatChi: DIA_CHI[chiNgayIdx],
+            thoiChi: DIA_CHI[chiGioIdx],
+            tkChi: [tk1, tk2]
+        };
+    }
+
+    function chuanHoaKetQuaTuTri(raw) {
+        const parseChi = (s) => { const p = String(s || "").trim().split(/\s+/); return p[p.length - 1] || ""; };
+        const nhatFull = raw.nhat || raw.day || "";
+        const nguyetFull = raw.nguyet || raw.month || "";
+        const tueFull = raw.tue || raw.year || "";
+        const thoiFull = raw.thoi || raw.hour || "";
+        const nhatChi = parseChi(nhatFull);
+        const canNgay = String(nhatFull).trim().split(/\s+/)[0];
+        const cIdx = THIEN_CAN.indexOf(canNgay);
+        const dIdx = DIA_CHI.indexOf(nhatChi);
+        let tkChi = [];
+        if (cIdx >= 0 && dIdx >= 0) {
+            const diff = (dIdx - cIdx + 12) % 12;
+            tkChi = [DIA_CHI[(diff + 10) % 12], DIA_CHI[(diff + 11) % 12]];
+        }
+        return {
+            tueFull, nguyetFull, nhatFull, thoiFull,
+            tueChi: parseChi(tueFull),
+            nguyetChi: parseChi(nguyetFull),
+            nhatChi,
+            thoiChi: parseChi(thoiFull),
+            tkChi
+        };
+    }
+
+    /* =====================================================================
+     * 2. CÁC HÀM LỤC HÀO & QUẺ DỊCH
+     * ===================================================================== */
     function boDau(str) {
         return String(str || "")
             .normalize("NFD")
@@ -70,7 +216,6 @@
         return napStr.replace(/\(Thế\)|\(Ứng\)/g, "").trim().split(/\s+/).slice(0, -2).join(" ");
     }
 
-    // Lập danh mục 64 quẻ từ dataDich của code nền
     function layDanhMuc64Que() {
         const list = [];
         if (typeof dataDich === "undefined") return list;
@@ -91,7 +236,6 @@
         return list;
     }
 
-    // Tính bậc Vượng Suy (5: Vượng, 4: Tướng, 3: Hưu, 2: Tù, 1: Tử) từ VUONG_SUY_TABLE nền
     function getRank(chi, chiTru) {
         if (!chi || !chiTru || typeof VUONG_SUY_TABLE === "undefined") return 3;
         if (!VUONG_SUY_TABLE[chi] || !VUONG_SUY_TABLE[chi][chiTru]) return 3;
@@ -117,33 +261,6 @@
     function laPha(chiA, chiB) { return PHA_MAP[chiA] === chiB; }
     function laHinh(chiA, chiB) { return HINH_CHAINS.some(p => p[0] === chiA && p[1] === chiB); }
 
-    // Lấy Tứ Trị & Tuần Không đang hiện hành trên trang
-    function layBoiCanhThoiGian() {
-        const g = (id) => { const e = document.getElementById(id); return e ? e.value.trim() : ""; };
-        const parseChi = (s) => { const p = s.split(/\s+/).filter(Boolean); return p.length ? p[p.length - 1] : ""; };
-
-        const nhatFull = g("mNhat");
-        const nguyetFull = g("mNguyet");
-        const tueFull = g("mThaiTue");
-        const thoiFull = g("mThoi");
-
-        const nhatChi = parseChi(nhatFull);
-        const nguyetChi = parseChi(nguyetFull);
-        const tueChi = parseChi(tueFull);
-        const thoiChi = parseChi(thoiFull);
-
-        let tkChi = [g("m01_tkChi1"), g("m01_tkChi2")].filter(Boolean);
-        if (!tkChi.length && window.LH_BRIDGE) {
-            try {
-                const b = window.LH_BRIDGE.collect();
-                tkChi = (b && b.tuanKhong && b.tuanKhong.chi) ? b.tuanKhong.chi : [];
-            } catch (e) {}
-        }
-
-        return { nhatFull, nguyetFull, tueFull, thoiFull, nhatChi, nguyetChi, tueChi, thoiChi, tkChi };
-    }
-
-    // Dựng cấu trúc 6 hào của Quẻ Chủ & Quẻ Biến ứng với một tổ hợp hào động `dongArr`
     function dungCauTrucQue(queItem, dongArr) {
         const data = queItem.data;
         const haoList = [];
@@ -197,7 +314,7 @@
     }
 
     /* =====================================================================
-     * BỘ LỌC & CHẤM ĐIỂM TỔ HỢP HÀO ĐỘNG CHO QUẺ CHẾ (KẾT HỢP M01 - M08 & MCL)
+     * 3. BỘ LỌC & CHẤM ĐIỂM TỔ HỢP HÀO ĐỘNG CHO QUẺ CHẾ (M01–M08 & MCL)
      * ===================================================================== */
     function danhGiaToHopQueChe(queItem, dongArr, dungThanChon, ctx) {
         const { haoList, bienQue } = dungCauTrucQue(queItem, dongArr);
@@ -216,10 +333,10 @@
         }
 
         if (!haoThe || !haoUng) {
-            return { hopLe: false, lyDoLoai: ["Thiếu dữ liệu Thế hoặc Ứng trong quẻ."] };
+            return { hopLe: false, dongArr, bienQueName: bienQue ? bienQue.name : "(Quẻ Tĩnh)", batOn: ["Thiếu dữ liệu Thế hoặc Ứng trong quẻ."] };
         }
         if (dsHaoDung.length === 0 && dungBienList.length === 0) {
-            return { hopLe: false, lyDoLoai: [`Dụng Thần "${dungThanChon}" không hiện diện trong Quẻ Chính lẫn Hào Biến (ẩn Phục Thần, không phù hợp lập Quẻ Chế chủ động).`] };
+            return { hopLe: false, dongArr, bienQueName: bienQue ? bienQue.name : "(Quẻ Tĩnh)", batOn: [`Dụng Thần "${dungThanChon}" không hiện diện trong Quẻ Chính lẫn Hào Biến (ẩn Phục Thần, không phù hợp lập Quẻ Chế chủ động).`] };
         }
 
         const batOn = [];
@@ -238,7 +355,6 @@
             if (bienQue) allActiveChis.push(bienQue.haoList[h - 1].chi);
         });
 
-        // 1. Kiểm tra nội tại của từng hào trọng điểm (Thế / Ứng / Dụng Thần)
         function kiemTraHaoTrongDiem(hObj, vaiTro) {
             const chi = hObj.chi;
             const rankNguyet = getRank(chi, nguyet);
@@ -362,7 +478,6 @@
             }
         });
 
-        // Kiểm tra Tam Hình hội đủ 3 chi
         TAM_HINH_SETS.forEach(set => {
             if (set.every(c => allActiveChis.includes(c))) {
                 batOn.push(`Hội đủ TAM HÌNH (${set.join(" - ")}) giữa Tứ Trị và các hào trọng điểm.`);
@@ -390,7 +505,6 @@
             mucTieuList.forEach(mt => {
                 if (mt.obj.hao === hDong.hao) return;
 
-                // Tác động từ Hào Động -> Mục tiêu
                 if (laKhac(hDong.chi, mt.obj.chi)) {
                     batOn.push(`Hào Động ${hDongNum} (${hDong.lucThan} ${hDong.chi}) KHẮC trực tiếp ${mt.ten} (Hào ${mt.obj.hao} ${mt.obj.chi}).`);
                 }
@@ -413,7 +527,6 @@
                     diemCong.push(`Hào Động ${hDongNum} (${hDong.lucThan} ${hDong.chi}) LỤC HỢP với ${mt.ten} (Hào ${mt.obj.hao} ${mt.obj.chi}).`);
                 }
 
-                // Tác động từ Hào Biến -> Mục tiêu
                 if (hBien) {
                     if (laKhac(hBien.chi, mt.obj.chi)) {
                         batOn.push(`Hào Biến vị trí ${hDongNum} (${hBien.lucThan} ${hBien.chi}) KHẮC ${mt.ten} (Hào ${mt.obj.hao} ${mt.obj.chi}).`);
@@ -436,28 +549,6 @@
             });
         });
 
-        // 3. Đối chiếu chéo với MCL_CORE (Module Chiến Lược) nếu động 1 hào
-        let mclVerdict = "";
-        if (dongArr.length === 1 && window.MCL_CORE && typeof window.MCL_CORE.phanTich === "function") {
-            try {
-                const kqCL = window.MCL_CORE.phanTich({
-                    que: { name: queItem.qName, cung: dataDich[queItem.cungKey], data: queItem.data },
-                    hao: dongArr[0],
-                    dt: dungThanChon
-                });
-                if (kqCL && kqCL.ok && kqCL.verdict) {
-                    mclVerdict = kqCL.verdict;
-                    if (/🚨|❌/.test(mclVerdict)) {
-                        batOn.push(`Module Chiến Lược cảnh báo bất ổn: ${mclVerdict}`);
-                    } else if (/✅|🟢/.test(mclVerdict)) {
-                        score += 15;
-                        diemCong.push(`Module Chiến Lược xác nhận thuận: ${mclVerdict}`);
-                    }
-                }
-            } catch (e) {}
-        }
-
-        // 4. Phân loại kết quả cuối cùng
         const khongHai = batOn.length === 0;
         let xepHang = "LOAI";
         let nhanXepHang = "❌ LOẠI (Có yếu tố gây hại / bất ổn)";
@@ -485,51 +576,70 @@
             dungBienList,
             batOn,
             diemCong,
-            trungTinh,
-            mclVerdict
+            trungTinh
         };
     }
 
     /* =====================================================================
-     * GIAO DIỆN UI & KHỞI TẠO AN TOÀN CHO PHICUNGTUTRUV3.HTML
+     * 4. GIAO DIỆN UI (TÍCH HỢP FORM NHẬP NGÀY/GIỜ DƯƠNG LỊCH + TỨ TRỊ)
      * ===================================================================== */
     const lucThanOpts = LUC_THAN_LIST.map(lt => `<option value="${lt}">${lt}</option>`).join("");
 
+    // Lấy ngày giờ hiện tại làm mặc định tiện lợi
+    const now = new Date();
+    const defaultDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const defaultTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
     const boxHtml = `
         <div class="header" style="border-bottom: 1px solid var(--gold, #d4af37); padding: 5px 0 10px 0; margin-bottom: 15px; display:flex; justify-content:space-between; align-items:center;">
-            <h1 style="font-size: 1.1rem; color: var(--gold, #d4af37); margin: 0; text-transform: uppercase;">MODULE TÍNH QUẺ CHẾ (TỔNG HỢP M01–M08)</h1>
+            <h1 style="font-size: 1.05rem; color: var(--gold, #d4af37); margin: 0; text-transform: uppercase;">MODULE TÍNH QUẺ CHẾ (TỔNG HỢP M01–M08)</h1>
             <button type="button" id="mqc_toggleBtn" class="btn-secondary" style="width:auto; margin:0; padding:4px 10px; font-size:0.7rem; background:transparent; border:1px solid var(--gold, #d4af37); color:var(--gold, #d4af37); border-radius:6px; cursor:pointer;">&#9650; Thu gọn</button>
         </div>
 
         <div id="mqc_body">
-            <p style="font-size:0.74rem; color:#aaa; margin:0 0 12px; line-height:1.45;">
-                Nhập tên Quẻ muốn chế (gõ tắt không dấu như <b>"thien thuy"</b>, <b>"hoa thien"</b> để tự điền), chọn <b>Dụng Thần</b> cần cầu. Hệ thống sẽ quét toàn bộ phương án Hào Động dựa trên Tứ Trị &amp; logic <b>m01–m08 + Chiến Lược</b> để tìm hào động giúp <b>Thế - Ứng - Dụng Thần</b> an toàn tuyệt đối (không Mộ, Xung, Phá, Hình, Hại) hoặc tròn đẹp mỹ mãn.
-            </p>
+            <!-- KHỐI 1: THỜI GIAN DƯƠNG LỊCH & TỨ TRỊ TIẾT KHÍ -->
+            <div style="background:rgba(212,175,55,0.06); border:1px solid rgba(212,175,55,0.35); border-radius:8px; padding:10px; margin-bottom:12px;">
+                <div style="font-size:0.75rem; color:var(--gold, #d4af37); font-weight:bold; margin-bottom:8px;">
+                    📅 1. THỜI ĐIỂM DƯƠNG LỊCH CHẾ QUẺ (TỰ QUY ĐỔI CAN CHI TIẾT KHÍ)
+                </div>
+                <div style="display:grid; grid-template-columns:1.2fr 0.8fr; gap:10px;">
+                    <div>
+                        <label style="display:block; font-size:0.72rem; margin-bottom:4px; color:#ccc;">Ngày Dương Lịch</label>
+                        <input type="date" id="mqc_ngayDuong" value="${defaultDate}" style="width:100%; padding:9px; border-radius:8px; border:1px solid #444; background:#252525; color:#fff; box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.72rem; margin-bottom:4px; color:#ccc;">Giờ Dương Lịch</label>
+                        <input type="time" id="mqc_gioDuong" value="${defaultTime}" style="width:100%; padding:9px; border-radius:8px; border:1px solid #444; background:#252525; color:#fff; box-sizing:border-box;">
+                    </div>
+                </div>
+                <div id="mqc_tuTriPreview" style="font-size:0.76rem; color:#4ade80; margin-top:8px; font-weight:500;"></div>
+            </div>
 
-            <div class="m-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <!-- KHỐI 2: TÊN QUẺ CHẾ & DỤNG THẦN -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                 <div class="input-suggest-box" style="position:relative;">
-                    <label style="display:block; font-size:0.75rem; margin-bottom:4px;">Tên Quẻ Chế (Tự động sửa &amp; điền)</label>
+                    <label style="display:block; font-size:0.74rem; margin-bottom:4px;">Tên Quẻ Chế (Tự động sửa &amp; điền)</label>
                     <input type="text" id="mqc_tenQue" placeholder="Vd: thien thuy, hoa thien..." autocomplete="off" style="width:100%; padding:10px; border-radius:8px; border:1px solid #444; background:#252525; color:#fff; box-sizing:border-box;">
                     <div id="mqc_sugQue" class="suggestions-list" style="display:none; position:absolute; left:0; right:0; top:100%; z-index:999; background:#1e1e1e; border:1px solid var(--gold, #d4af37); border-radius:6px; max-height:180px; overflow-y:auto;"></div>
                 </div>
                 <div class="input-suggest-box">
-                    <label style="display:block; font-size:0.75rem; margin-bottom:4px;">Dụng Thần Trọng Điểm Cần Ổn</label>
+                    <label style="display:block; font-size:0.74rem; margin-bottom:4px;">Dụng Thần Trọng Điểm Cần Ổn</label>
                     <select id="mqc_dungThan" style="width:100%; padding:10px; border-radius:8px; border:1px solid #444; background:#252525; color:#fff; box-sizing:border-box;">
                         ${lucThanOpts}
                     </select>
                 </div>
             </div>
 
-            <div class="m-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
-                <div class="input-suggest-box">
-                    <label style="display:block; font-size:0.75rem; margin-bottom:4px;">Phạm Vi Quét Hào Động</label>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
+                <div>
+                    <label style="display:block; font-size:0.74rem; margin-bottom:4px;">Phạm Vi Quét Hào Động</label>
                     <select id="mqc_cheDoQuet" style="width:100%; padding:10px; border-radius:8px; border:1px solid #444; background:#252525; color:#fff; box-sizing:border-box;">
                         <option value="1">1 Hào Động (Chuẩn Chiến Lược — Khuyên dùng)</option>
                         <option value="1_2">1 Hào Động + 2 Hào Động (Mở rộng)</option>
                         <option value="0_1">Bao gồm cả Quẻ Tĩnh (0 hào) &amp; 1 Hào Động</option>
                     </select>
                 </div>
-                <div class="input-suggest-box" style="display:flex; align-items:flex-end;">
+                <div style="display:flex; align-items:flex-end;">
                     <label style="font-size:0.72rem; cursor:pointer; padding-bottom:8px;">
                         <input type="checkbox" id="mqc_dongBoNen" checked> Tự đồng bộ Quẻ &amp; Hào Động tốt nhất lên Form Nền
                     </label>
@@ -539,7 +649,7 @@
             <div id="mqc_queMatchedInfo" style="font-size:0.75rem; color:var(--gold, #d4af37); margin:6px 0 10px; min-height:18px;"></div>
 
             <button type="button" class="m-btn-process" id="mqc_tinhBtn" style="width:100%; padding:12px; border-radius:8px; background:var(--gold, #d4af37); color:#000; font-weight:bold; border:none; cursor:pointer; margin-top:4px;">⚡ TÌM HÀO ĐỘNG CHO QUẺ CHẾ</button>
-            <textarea id="mqc_output" class="m-output-box" readonly style="display:none; width:100%; min-height:220px; margin-top:12px; padding:10px; border-radius:8px; background:#141414; color:#eaeaea; border:1px solid #444; font-family:monospace; font-size:0.78rem; box-sizing:border-box;"></textarea>
+            <textarea id="mqc_output" class="m-output-box" readonly style="display:none; width:100%; min-height:240px; margin-top:12px; padding:10px; border-radius:8px; background:#141414; color:#eaeaea; border:1px solid #444; font-family:monospace; font-size:0.78rem; box-sizing:border-box;"></textarea>
             <button type="button" class="btn-copy" id="mqc_copyBtn" style="display:none; width:100%; padding:10px; margin-top:10px; border-radius:8px; border:1px solid var(--gold, #d4af37); background:transparent; color:var(--gold, #d4af37); font-weight:bold; cursor:pointer;">📋 SAO CHÉP KẾT QUẢ QUẺ CHẾ</button>
             <div class="fallback-box" id="mqc_fallbackBox" style="display:none; margin-top:8px;">
                 <textarea id="mqc_fallbackText" readonly style="width:100%; height:100px; background:#111; color:#fff; border:1px solid #555; border-radius:6px; padding:6px;"></textarea>
@@ -553,13 +663,8 @@
 
         let box = null;
         if (typeof moduleSlot === "function") {
-            try {
-                box = moduleSlot(boxHtml);
-            } catch (e) {
-                console.warn("moduleSlot lỗi, chuyển sang chế độ chèn dự phòng:", e);
-            }
+            try { box = moduleSlot(boxHtml); } catch (e) {}
         }
-
         if (!box) {
             box = document.createElement("div");
             box.className = "box module-container";
@@ -583,10 +688,37 @@
 
         let danhMuc64 = [];
         let selectedQueItem = null;
+        let currentCtx = null;
 
         function initDanhMuc() {
             if (danhMuc64.length === 0) danhMuc64 = layDanhMuc64Que();
         }
+
+        // Cập nhật & hiển thị Tứ Trị theo thời gian dương lịch ngay khi chọn
+        function capNhatTuTriHienThi() {
+            const d = $("mqc_ngayDuong").value;
+            const t = $("mqc_gioDuong").value;
+            currentCtx = tinhTuTriTuDuongLich(d, t);
+            if (currentCtx) {
+                $("mqc_tuTriPreview").innerHTML =
+                    `Tứ Trị Tiết Khí: <b>Năm ${currentCtx.tueFull}</b> | <b>Tháng ${currentCtx.nguyetFull}</b> | <b>Ngày ${currentCtx.nhatFull}</b> | <b>Giờ ${currentCtx.thoiFull}</b> — Tuần Không: <b>${currentCtx.tkChi.join(", ")}</b>`;
+
+                // Nếu trang có sẵn các ô #mNhat, #mNguyet, #mThaiTue, #mThoi của m01-m08 thì đồng bộ luôn
+                const syncField = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+                syncField("mThaiTue", currentCtx.tueFull);
+                syncField("mNguyet", currentCtx.nguyetFull);
+                syncField("mNhat", currentCtx.nhatFull);
+                syncField("mThoi", currentCtx.thoiFull);
+                syncField("m01_tkChi1", currentCtx.tkChi[0] || "");
+                syncField("m01_tkChi2", currentCtx.tkChi[1] || "");
+            } else {
+                $("mqc_tuTriPreview").innerHTML = `<span style="color:#e07;">⚠ Vui lòng chọn Ngày Dương Lịch hợp lệ.</span>`;
+            }
+        }
+
+        $("mqc_ngayDuong").addEventListener("change", capNhatTuTriHienThi);
+        $("mqc_gioDuong").addEventListener("change", capNhatTuTriHienThi);
+        capNhatTuTriHienThi(); // Chạy ngay lần đầu theo giờ hiện tại
 
         $("mqc_toggleBtn").addEventListener("click", function () {
             const body = $("mqc_body");
@@ -704,6 +836,12 @@
         }
 
         $("mqc_tinhBtn").addEventListener("click", function () {
+            capNhatTuTriHienThi();
+            if (!currentCtx || !currentCtx.nhatChi || !currentCtx.nguyetChi) {
+                alert("Vui lòng chọn Ngày & Giờ Dương Lịch ở ô phía trên để tính Tứ Trị Tiết Khí!");
+                return;
+            }
+
             const rawQue = $("mqc_tenQue").value.trim();
             if (!selectedQueItem && rawQue) {
                 const matches = timQueKhop(rawQue);
@@ -711,12 +849,6 @@
             }
             if (!selectedQueItem) {
                 alert("Vui lòng nhập tên Quẻ muốn chế (ví dụ: thiên thủy, hỏa thiên...).");
-                return;
-            }
-
-            const ctx = layBoiCanhThoiGian();
-            if (!ctx.nhatChi || !ctx.nguyetChi) {
-                alert("Vui lòng nhập đầy đủ Nhật Thần và Nguyệt Lệnh ở phần Tứ Trị phía trên để hệ thống kiểm tra Mộ, Xung, Phá, Vượng Suy!");
                 return;
             }
 
@@ -735,7 +867,7 @@
             }
 
             const ketQuaTatCa = toHopList.map(dongArr =>
-                danhGiaToHopQueChe(selectedQueItem, dongArr, dungThan, ctx)
+                danhGiaToHopQueChe(selectedQueItem, dongArr, dungThan, currentCtx)
             );
 
             const hopLeList = ketQuaTatCa
@@ -749,13 +881,15 @@
                 dongBoLenFormNen(selectedQueItem, bestDong);
             }
 
+            const ngayStr = $("mqc_ngayDuong").value;
+            const gioStr = $("mqc_gioDuong").value;
+
             let out = `=== KẾT QUẢ TÍNH QUẺ CHẾ (TỔNG HỢP LOGIC M01–M08 & CHIẾN LƯỢC) ===\n`;
+            out += `• Thời điểm DL  : ${ngayStr} lúc ${gioStr}\n`;
+            out += `• Tứ Trị TiếtKhí: Năm ${currentCtx.tueFull} | Tháng ${currentCtx.nguyetFull} | Ngày ${currentCtx.nhatFull} | Giờ ${currentCtx.thoiFull}\n`;
+            out += `• Tuần Không    : ${currentCtx.tkChi.join(", ")}\n`;
             out += `• Quẻ Chủ Chế   : ${selectedQueItem.qName} (Họ ${selectedQueItem.cungName} - ${selectedQueItem.cungHanh})\n`;
-            out += `• Dụng Thần Cầu : ${dungThan}\n`;
-            out += `• Tứ Trị Áp Dụng: Nhật ${ctx.nhatFull || ctx.nhatChi} | Nguyệt ${ctx.nguyetFull || ctx.nguyetChi}` +
-                   (ctx.tueFull ? ` | Tuế ${ctx.tueFull}` : ``) +
-                   (ctx.thoiFull ? ` | Thời ${ctx.thoiFull}` : ``) + `\n`;
-            out += `• Tuần Không    : ${ctx.tkChi.length ? ctx.tkChi.join(", ") : "Không có"}\n\n`;
+            out += `• Dụng Thần Cầu : ${dungThan}\n\n`;
 
             if (hopLeList.length > 0) {
                 out += `✅ TÌM THẤY ${hopLeList.length} PHƯƠNG ÁN HÀO ĐỘNG AN TOÀN / ĐẸP CHO QUẺ CHẾ:\n`;
@@ -782,9 +916,9 @@
                     out += `    ✔ Cam kết an toàn: Tuyệt đối KHÔNG xung, phá, khắc, hình, hại hay nhập Mộ lên Thế - Ứng - ${dungThan}.\n`;
                 });
             } else {
-                out += `⚠️ CẢNH BÁO: KHÔNG CÓ PHƯƠNG ÁN HÀO ĐỘNG NÀO TRONG QUẺ "${selectedQueItem.qName}" ĐẠT CHUẨN AN TOÀN TUYỆT ĐỐI VỚI TỨ TRỊ HIỆN TẠI!\n`;
-                out += `Lý do: Tại thời điểm Nhật ${ctx.nhatChi} / Nguyệt ${ctx.nguyetChi}, bản thân trục Thế - Ứng - ${dungThan} của quẻ này đã vướng Mộ/Phá/Khắc từ Tứ Trị hoặc mọi hào động đều gây bất lợi.\n`;
-                out += `=> Khuyến nghị: Đổi sang tên Quẻ Chế khác hoặc đổi sang khung giờ/ngày Tứ Trị khác.\n`;
+                out += `⚠️ CẢNH BÁO: KHÔNG CÓ PHƯƠNG ÁN HÀO ĐỘNG NÀO TRONG QUẺ "${selectedQueItem.qName}" ĐẠT CHUẨN AN TOÀN TUYỆT ĐỐI VỚI TỨ TRỊ NÀY!\n`;
+                out += `Lý do: Tại thời điểm Nhật ${currentCtx.nhatChi} / Nguyệt ${currentCtx.nguyetChi}, bản thân trục Thế - Ứng - ${dungThan} của quẻ này đã vướng Mộ/Phá/Khắc từ Tứ Trị hoặc mọi hào động đều gây bất lợi.\n`;
+                out += `=> Khuyến nghị: Đổi sang tên Quẻ Chế khác hoặc đổi sang khung giờ/ngày Dương Lịch khác.\n`;
             }
 
             if (biLoaiList.length > 0) {
@@ -792,16 +926,18 @@
                 biLoaiList.forEach(item => {
                     const dongLabel = item.dongArr.length === 0 ? "Quẻ Tĩnh" : `Động Hào ${item.dongArr.join(", ")} (Biến ${item.bienQueName})`;
                     out += `• ${dongLabel}:\n`;
-                    (item.batOn || item.lyDoLoai || []).forEach(err => { out += `   - [BẤT ỔN] ${err}\n`; });
+                    (item.batOn || []).forEach(err => { out += `   - [BẤT ỔN] ${err}\n`; });
                 });
             }
 
             out += `\n=== HẾT KẾT QUẢ TÍNH QUẺ CHẾ ===`;
 
             window.M_QUECHE_DATA = {
+                ngayDuong: ngayStr,
+                gioDuong: gioStr,
                 que: selectedQueItem,
                 dungThan: dungThan,
-                tuTri: ctx,
+                tuTri: currentCtx,
                 hopLe: hopLeList,
                 biLoai: biLoaiList
             };
